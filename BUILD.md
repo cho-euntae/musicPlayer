@@ -46,7 +46,7 @@ adb devices
 서명 키 없이 바로 만들고 설치까지 한 줄로 끝낼 수 있습니다.
 
 ```bash
-cd /Users/cho-euntae/Desktop/Dev/vscode_workspace/music-player
+cd /Users/cho-euntae/Dev/choeuntae/music-player
 
 # 1) 의존성 설치 (이미 했다면 스킵)
 npm install
@@ -72,7 +72,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### 2-1. 서명 키 생성 (한 번만)
 ```bash
-cd /Users/cho-euntae/Desktop/Dev/vscode_workspace/music-player/android/app
+cd /Users/cho-euntae/Dev/choeuntae/music-player/android/app
 
 keytool -genkeypair -v \
   -storetype PKCS12 \
@@ -115,7 +115,7 @@ buildTypes {
 
 ### 2-4. 빌드 + 설치
 ```bash
-cd /Users/cho-euntae/Desktop/Dev/vscode_workspace/music-player/android
+cd /Users/cho-euntae/Dev/choeuntae/music-player/android
 ./gradlew clean
 ./gradlew assembleRelease
 

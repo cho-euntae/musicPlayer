@@ -76,6 +76,13 @@
 - [x] 구간 반복 (A-B 반복) — 풀스크린 플레이어 A/B 칩, 곡 변경 시 자동 해제
 - [x] 현재 재생 큐 화면 (순서 변경 / 제거 / 우선 재생)
 - [ ] 볼륨 처리 정책 정리 (시스템 볼륨 연동)
+- [ ] 다른 앱이 소리를 내면 일시정지 (2026-11-30 요청) — 코드 수정함, 폰에서 확인 전
+  - 증상: 재생 중 유튜브 뮤직이나 녹음을 켜면 두 소리가 겹침
+  - 원인: `setupPlayer()`의 `autoHandleInterruptions`가 기본값(꺼짐)이라 오디오 포커스를 잃어도 재생이 계속됨
+  - 수정: `context/audio-player-context.tsx`에서 `autoHandleInterruptions: true`
+  - 확인할 것: 유튜브 뮤직 재생 / 녹음 앱 / 전화 / 알림음
+  - 알려진 한계: 전화처럼 잠깐 포커스를 잃는 동안 화면은 "재생 중"으로 남고 진행 바만 멈춤 (소리는 멈추고, 끝나면 이어서 재생)
+  - 이제 `alwaysPauseOnInterruption: true`는 효과가 없음 — 알림음에는 멈추지 않고 소리만 줄어듦
 - [x] 손상 파일 / 재생 불가 파일 예외 처리
 
 ### UI / 디자인
@@ -86,6 +93,11 @@
 - [x] frosted 글래스 (미니플레이어, 바텀시트)
 - [x] 빈 상태 화면 (곡 없음 / 플레이리스트 없음 / 검색 결과 없음)
 - [x] 권한 거부 안내 UI (미디어 권한 요청 가이드)
+- [ ] 풀스크린 플레이어를 스크롤 없이 한 화면에 담기 (2026-11-30 요청)
+  - 지금: S24 Ultra(SM-S928N)에서 재생 버튼이 화면 아래로 밀려 스크롤해야 보임
+  - 앨범 아트 크기 줄이기 — `app/player.tsx`의 `ARTWORK_SIZE`(지금 최대 320)
+  - 앨범 아트가 없는 곡의 자리 채움 이미지(초록 배경 + 글자)는 의미가 없으므로 더 작게
+  - 칩 줄(큐 / 속도 / 타이머 / A / B)이 두 줄로 넘어가는 것도 함께 정리
 
 ### 라이브러리 고도화
 
@@ -110,6 +122,29 @@
 ---
 
 ## 작업 로그
+
+### 2026-11-30 (폴더 이동 + Expo SDK 58 업그레이드)
+
+- 프로젝트 폴더를 `~/Dev/choeuntae/music-player`로 옮김. Android SDK를 다시 설치함
+- Expo SDK 54 → 58, React Native 0.81.5 → 0.88.1, React 19.3, gesture-handler 3.3, reanimated 4.7.1, TypeScript 6
+- `expo-media-library`는 `expo-media-library/legacy`로 가져옴 (곡 id 유지). 새 객체 API로 옮기는 일은 남음
+- 탭 바 `BottomTabBar`는 `expo-router/js-tabs`에서 가져옴. `@react-navigation/*` 3개 제거
+- `app.json`: `newArchEnabled`, `edgeToEdgeEnabled` 제거. expo-audio `enableBackgroundPlayback: false` (track-player 서비스와 겹침 방지)
+- `plugins/with-kotlin-jvm-target.js`: Kotlin 2.2에 맞춰 `kotlinOptions` → `compilerOptions`
+- `scripts/apply-dev-patches.js`에 패치 2개 추가
+  - track-player `updateMetadataForTrack`이 `Job`을 돌려줘 RN 0.88에서 모듈 로드 실패(스플래시에서 멈춤) → `Unit`으로
+  - draggable-flatlist의 `InteractionManager`(RN 0.87에서 제거) → `requestAnimationFrame`
+- React 린트 규칙 강화로 걸린 7곳 수정 (`player.tsx`, `range-test.tsx`, `progress-bar.tsx`, `text-input-modal.tsx`, `track-artwork.tsx`)
+- 검증: `tsc`, `expo lint`, `jest`(47개) 통과. Debug APK 빌드 후 SM-S928N(Android 17)에서 실행 / 라이브러리 738곡 / 재생 / 미디어 키 일시정지 확인
+- 확인 못 함: 플레이리스트 드래그 정렬, 바텀시트, 노래 연습(pitchy 1.3.1), 다른 앱 재생 시 일시정지, iOS
+
+#### 업그레이드 뒤 남은 위험
+
+- [ ] `react-native-track-player` v4는 개발 중단. 지금은 패치 3개로 동작. 대체(`expo-audio`, `react-native-nitro-player`, `@rntp/player` v5) 검토
+- [ ] `react-native-draggable-flatlist`는 방치 상태. `react-native-sortables` 등으로 교체 검토
+- [ ] `react-native-pitchy` 1.3.1이 onnxruntime을 끌고 와 APK가 커짐. 16KB 페이지 정렬도 안 됨 (`libreact-native-pitchy.so`, `libonnxruntime*.so`)
+- [ ] `fuzzysort` 4, `eslint` 10, `async-storage` 3은 메이저 변경이라 올리지 않음
+- [ ] iOS는 Xcode가 없어 빌드하지 못함. `ios/` 폴더는 SDK 54 때 것
 
 ### 2026-04-29 (배터리 최적화 스프린트)
 

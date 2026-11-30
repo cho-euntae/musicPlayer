@@ -154,7 +154,7 @@ sdk.dir=C\:\\Users\\[윈도우 사용자명]\\AppData\\Local\\Android\\Sdk
 프로젝트 다시 켰을 때 가장 자주 쓰는 순서:
 
 ```bash
-cd /Users/cho-euntae/Desktop/Dev/vscode_workspace/music-player
+cd /Users/cho-euntae/Dev/choeuntae/music-player
 npm install
 npm run android
 ```
@@ -219,7 +219,7 @@ Expo 개발 서버가 켜져 있을 때 터미널에서 자주 쓰는 키:
 방법 1 - 로컬 빌드 (빠름, 추천)
 Mac에서 직접 빌드:
 
-cd /Users/cho-euntae/Desktop/Dev/vscode_workspace/music-player
+cd /Users/cho-euntae/Dev/choeuntae/music-player
 npx expo run:android --variant release
 빌드 완료 후 APK 위치:
 
