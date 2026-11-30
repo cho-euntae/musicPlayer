@@ -12,14 +12,14 @@
  * 작성. app.json plugins 배열에 './plugins/with-kotlin-jvm-target'를 등록하면
  * prebuild 시 android/build.gradle에 아래 블록을 자동 삽입한다.
  */
-const { withProjectBuildGradle } = require('@expo/config-plugins');
+const { withProjectBuildGradle } = require('expo/config-plugins');
 
 const SENTINEL = '/* expo:kotlin-jvm-target */';
 const INJECT = `
   ${SENTINEL}
   tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-    kotlinOptions {
-      jvmTarget = "17"
+    compilerOptions {
+      jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
   }
 `;

@@ -7,7 +7,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "musicplayer",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
@@ -25,7 +24,6 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "allowBackup": false,
       "permissions": [
@@ -77,9 +75,14 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "보컬 트레이너에서 음정과 입력 레벨을 실시간 분석하기 위해 마이크를 사용합니다. 녹음 파일은 기기 외부로 전송되지 않으며 화면을 닫으면 즉시 삭제됩니다."
+          "microphonePermission": "보컬 트레이너에서 음정과 입력 레벨을 실시간 분석하기 위해 마이크를 사용합니다. 녹음 파일은 기기 외부로 전송되지 않으며 화면을 닫으면 즉시 삭제됩니다.",
+          "enableBackgroundPlayback": false
         }
-      ]
+      ],
+      "expo-font",
+      "expo-image",
+      "expo-status-bar",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,

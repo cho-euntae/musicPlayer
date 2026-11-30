@@ -103,47 +103,8 @@ export default function RangeTestScreen() {
     };
   }, []);
 
-  // Pitchy 라이프사이클: 권한 받은 시점에 init+start, unmount 시 stop+listener 해제.
-  useEffect(() => {
-    if (permissionGranted !== true) return;
-
-    let subscription: ReturnType<typeof Pitchy.addListener> | null = null;
-    let cancelled = false;
-
-    const setup = async () => {
-      try {
-        Pitchy.init({ bufferSize: 4096, minVolume: PITCHY_MIN_VOLUME, algorithm: 'ACF2+' });
-        await Pitchy.start();
-        if (cancelled) {
-          try { await Pitchy.stop(); } catch { /* ignore */ }
-          return;
-        }
-        subscription = Pitchy.addListener(({ pitch }) => {
-          handlePitch(pitch);
-        });
-      } catch (error) {
-        console.warn('[range-test] pitchy setup failed', error);
-      }
-    };
-
-    void setup();
-
-    return () => {
-      cancelled = true;
-      if (subscription) {
-        try { subscription.remove(); } catch { /* ignore */ }
-      }
-      void (async () => {
-        try { await Pitchy.stop(); } catch { /* ignore (이미 정지된 경우) */ }
-      })();
-    };
-    // permissionGranted가 true가 된 이후 한 번만 등록.
-    // handlePitch는 ref로 안정화되어 deps 불필요.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [permissionGranted]);
-
   // 매 pitch 이벤트마다 호출. measuring phase 안에서만 실제 판정.
-  const handlePitch = (pitchHz: number): void => {
+  function handlePitch(pitchHz: number): void {
     const now = Date.now();
     const phase = phaseRef.current;
     if (phase !== 'measuringHigh' && phase !== 'measuringLow') {
@@ -212,7 +173,45 @@ export default function RangeTestScreen() {
       void Promise.resolve(handleCanReachRef.current())
         .finally(() => { autoPassInFlightRef.current = false; });
     }
-  };
+  }
+
+  // Pitchy 라이프사이클: 권한 받은 시점에 init+start, unmount 시 stop+listener 해제.
+  useEffect(() => {
+    if (permissionGranted !== true) return;
+
+    let subscription: ReturnType<typeof Pitchy.addListener> | null = null;
+    let cancelled = false;
+
+    const setup = async () => {
+      try {
+        Pitchy.init({ bufferSize: 4096, minVolume: PITCHY_MIN_VOLUME, algorithm: 'ACF2+' });
+        await Pitchy.start();
+        if (cancelled) {
+          try { await Pitchy.stop(); } catch { /* ignore */ }
+          return;
+        }
+        subscription = Pitchy.addListener(({ pitch }) => {
+          handlePitch(pitch);
+        });
+      } catch (error) {
+        console.warn('[range-test] pitchy setup failed', error);
+      }
+    };
+
+    void setup();
+
+    return () => {
+      cancelled = true;
+      if (subscription) {
+        try { subscription.remove(); } catch { /* ignore */ }
+      }
+      void (async () => {
+        try { await Pitchy.stop(); } catch { /* ignore (이미 정지된 경우) */ }
+      })();
+    };
+    // permissionGranted가 true가 된 이후 한 번만 등록.
+    // handlePitch는 ref로 안정화되어 deps 불필요.
+  }, [permissionGranted]);
 
   const note = midiToNote(currentMidi);
 

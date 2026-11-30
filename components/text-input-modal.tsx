@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Modal,
   View,
@@ -35,11 +35,15 @@ export function TextInputModal({
 }: TextInputModalProps) {
   const [value, setValue] = useState(initialValue);
 
-  useEffect(() => {
+  // 모달이 열리거나 초기값이 바뀌면 입력값을 초기값으로 되돌린다.
+  const resetKey = `${visible}:${initialValue}`;
+  const [lastResetKey, setLastResetKey] = useState(resetKey);
+  if (resetKey !== lastResetKey) {
+    setLastResetKey(resetKey);
     if (visible) {
       setValue(initialValue);
     }
-  }, [visible, initialValue]);
+  }
 
   const trimmed = value.trim();
   const canSubmit = trimmed.length > 0;

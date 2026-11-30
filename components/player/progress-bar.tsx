@@ -1,5 +1,5 @@
 import { View, Text, StyleSheet, PanResponder } from 'react-native';
-import { useRef } from 'react';
+import { useState } from 'react';
 
 interface ProgressBarProps {
   position: number;   // ms
@@ -15,8 +15,7 @@ function formatTime(ms: number) {
 }
 
 export function ProgressBar({ position, duration, onSeek }: ProgressBarProps) {
-  const barRef = useRef<View>(null);
-  const barWidthRef = useRef(0);
+  const [barWidth, setBarWidth] = useState(0);
 
   const progress = duration > 0 ? Math.min(position / duration, 1) : 0;
 
@@ -24,12 +23,12 @@ export function ProgressBar({ position, duration, onSeek }: ProgressBarProps) {
     onStartShouldSetPanResponder: () => true,
     onPanResponderGrant: (e) => {
       const x = e.nativeEvent.locationX;
-      const ratio = Math.max(0, Math.min(x / barWidthRef.current, 1));
+      const ratio = Math.max(0, Math.min(x / barWidth, 1));
       onSeek(ratio * duration);
     },
     onPanResponderMove: (e) => {
       const x = e.nativeEvent.locationX;
-      const ratio = Math.max(0, Math.min(x / barWidthRef.current, 1));
+      const ratio = Math.max(0, Math.min(x / barWidth, 1));
       onSeek(ratio * duration);
     },
   });
@@ -37,9 +36,8 @@ export function ProgressBar({ position, duration, onSeek }: ProgressBarProps) {
   return (
     <View style={styles.container}>
       <View
-        ref={barRef}
         style={styles.bar}
-        onLayout={(e) => { barWidthRef.current = e.nativeEvent.layout.width; }}
+        onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
         {...panResponder.panHandlers}
       >
         <View style={[styles.fill, { width: `${progress * 100}%` }]} />

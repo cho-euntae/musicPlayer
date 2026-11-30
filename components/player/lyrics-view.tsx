@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { findActiveLineIndex, type ParsedLyrics } from '@/lib/lyrics/lrc-parser';
@@ -20,7 +20,7 @@ const ACTIVE_LINE_OFFSET_RATIO = 0.35;
 const ESTIMATED_LINE_HEIGHT = 28;
 
 export function LyricsView({ status, lyrics, positionMs, height }: LyricsViewProps) {
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const lastScrolledIndexRef = useRef<number>(-1);
 
   const activeIndex = useMemo(() => {

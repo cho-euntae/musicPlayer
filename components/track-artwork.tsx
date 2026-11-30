@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
 // 앨범 아트가 없을 때 트랙 ID 기반으로 일관된 색상을 부여하기 위한 팔레트.
@@ -53,12 +53,10 @@ export function TrackArtwork({
   borderRadius = 6,
   active = false,
 }: TrackArtworkProps) {
-  const [hasFailed, setHasFailed] = useState(false);
+  // 불러오기에 실패한 artwork URI 를 기억한다. URI 가 바뀌면 저절로 다시 시도한다.
+  const [failedArtwork, setFailedArtwork] = useState<string | null>(null);
+  const hasFailed = Boolean(artwork) && failedArtwork === artwork;
 
-  // artwork URI가 바뀌면 실패 상태를 초기화한다 (트랙 변경 시 재시도).
-  useEffect(() => {
-    setHasFailed(false);
-  }, [artwork]);
 
   const showImage = Boolean(artwork) && !hasFailed;
   const fallbackColor = pickFallbackColor(trackId || title || 'unknown');
@@ -81,7 +79,7 @@ export function TrackArtwork({
         <Image
           source={{ uri: artwork }}
           style={{ width: size, height: size, borderRadius }}
-          onError={() => setHasFailed(true)}
+          onError={() => setFailedArtwork(artwork ?? null)}
         />
       ) : (
         <Text

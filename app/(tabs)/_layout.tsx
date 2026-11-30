@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
+import { BottomTabBar } from 'expo-router/js-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { BottomTabBar } from '@react-navigation/bottom-tabs';
 import { MiniPlayer } from '@/components/mini-player';
 
 export default function TabLayout() {
@@ -27,7 +27,7 @@ export default function TabLayout() {
         options={{
           title: 'Home',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home" size={size} color={color} />
+            <Ionicons name="home" size={size} color={color as string} />
           ),
         }}
       />
@@ -36,7 +36,7 @@ export default function TabLayout() {
         options={{
           title: 'Library',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="musical-notes" size={size} color={color} />
+            <Ionicons name="musical-notes" size={size} color={color as string} />
           ),
         }}
       />
@@ -45,7 +45,7 @@ export default function TabLayout() {
         options={{
           title: 'Playlists',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="list" size={size} color={color} />
+            <Ionicons name="list" size={size} color={color as string} />
           ),
         }}
       />
@@ -54,7 +54,7 @@ export default function TabLayout() {
         options={{
           title: 'Trainer',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="mic-circle" size={size} color={color} />
+            <Ionicons name="mic-circle" size={size} color={color as string} />
           ),
         }}
       />

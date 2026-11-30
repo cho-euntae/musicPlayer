@@ -111,21 +111,24 @@ export default function PlayerScreen() {
   const [rateModalVisible, setRateModalVisible] = useState(false);
   // 앨범 아트 ↔ 가사 토글. 곡이 바뀌면 다시 앨범 아트로 돌아간다.
   const [showLyrics, setShowLyrics] = useState(false);
+  // 곡이 바뀌면 렌더 중에 바로 앨범 아트로 되돌린다 (effect 안 setState 를 피한다).
+  const currentTrackId = currentTrack?.id ?? null;
+  const [lastTrackId, setLastTrackId] = useState(currentTrackId);
+  if (currentTrackId !== lastTrackId) {
+    setLastTrackId(currentTrackId);
+    setShowLyrics(false);
+  }
 
   const lyricsState = useLyrics(currentTrack?.uri);
 
-  useEffect(() => {
-    setShowLyrics(false);
-  }, [currentTrack?.id]);
-
   // 타이머 남은 시간 실시간 갱신
-  const [remaining, setRemaining] = useState<number>(
+  const [tickedRemaining, setRemaining] = useState<number>(() =>
     sleepTimerEndAt ? Math.max(0, sleepTimerEndAt - Date.now()) : 0,
   );
+  const remaining = sleepTimerEndAt === null ? 0 : tickedRemaining;
 
   useEffect(() => {
     if (sleepTimerEndAt === null) {
-      setRemaining(0);
       return;
     }
     const tick = () => {

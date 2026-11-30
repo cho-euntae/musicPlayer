@@ -183,7 +183,94 @@ function patchTrackPlayerTurboModuleInterop(contents) {
   };
 }
 
+// 위 패치는 "= scope.launch {" 가 한 줄에 있는 메서드만 잡는다.
+// updateMetadataForTrack 은 "=" 뒤에서 줄이 바뀌어 빠져 있었다.
+// React Native 0.88 은 Job 을 돌려주는 @ReactMethod 가 하나라도 있으면
+// TrackPlayerModule 을 아예 불러오지 못한다 (앱이 스플래시에서 멈춤).
+function patchTrackPlayerUpdateMetadataInterop(contents) {
+  const head = replaceOnce(
+    contents,
+    `    fun updateMetadataForTrack(index: Int, map: ReadableMap?, callback: Promise) =
+        scope.launch {`,
+    `    fun updateMetadataForTrack(index: Int, map: ReadableMap?, callback: Promise) {
+        scope.launch {`,
+    'track-player updateMetadataForTrack interop patch'
+  );
+  if (!head.changed) {
+    return head;
+  }
+  const tail = replaceOnce(
+    head.contents,
+    `                musicService.updateMetadataForTrack(index, track)
+
+                callback.resolve(null)
+            }
+        }
+`,
+    `                musicService.updateMetadataForTrack(index, track)
+
+                callback.resolve(null)
+            }
+        }
+    }
+`,
+    'track-player updateMetadataForTrack interop patch'
+  );
+  // 앞쪽만 바뀌고 닫는 중괄호를 못 넣으면 Kotlin 컴파일이 깨진다. 그때는 원본을 그대로 둔다.
+  return tail.changed ? tail : { contents, changed: false };
+}
+
+// react-native-draggable-flatlist 4.0.3 은 InteractionManager 를 쓴다.
+// React Native 0.87 에서 이 API 가 없어져 앱이 죽는다. requestAnimationFrame 으로 바꾼다.
+// 라이브러리가 고쳐지거나 다른 라이브러리로 옮기면 이 패치를 지운다.
+function patchDraggableFlatListInteractionManager(contents) {
+  const withoutImport = replaceOnce(contents, '  InteractionManager,\n', '', 'import');
+  const withoutCall = replaceOnce(
+    withoutImport.contents,
+    'InteractionManager.runAfterInteractions(() => {',
+    'requestAnimationFrame(() => {',
+    'call'
+  );
+  return {
+    contents: withoutCall.contents,
+    changed: withoutImport.changed || withoutCall.changed,
+  };
+}
+
+// 빌드된 출력(lib/)은 형태가 달라 호출부만 바꾼다. jest 나 웹이 이쪽을 읽는다.
+function patchDraggableFlatListBuiltOutput(contents) {
+  const pattern = /(?:_reactNative\.)?InteractionManager\.runAfterInteractions\(/g;
+  if (!pattern.test(contents)) {
+    return { contents, changed: false };
+  }
+  return { contents: contents.replace(pattern, 'requestAnimationFrame('), changed: true };
+}
+
 const patchers = [
+  {
+    file: path.join(
+      rootDir,
+      'node_modules/react-native-draggable-flatlist/src/components/DraggableFlatList.tsx'
+    ),
+    apply: patchDraggableFlatListInteractionManager,
+    stillBrokenIf: 'InteractionManager',
+  },
+  {
+    file: path.join(
+      rootDir,
+      'node_modules/react-native-draggable-flatlist/lib/commonjs/components/DraggableFlatList.js'
+    ),
+    apply: patchDraggableFlatListBuiltOutput,
+    stillBrokenIf: 'InteractionManager.runAfterInteractions',
+  },
+  {
+    file: path.join(
+      rootDir,
+      'node_modules/react-native-draggable-flatlist/lib/module/components/DraggableFlatList.js'
+    ),
+    apply: patchDraggableFlatListBuiltOutput,
+    stillBrokenIf: 'InteractionManager.runAfterInteractions',
+  },
   {
     file: path.join(rootDir, 'node_modules/expo/src/launch/withDevTools.tsx'),
     apply: patchExpoDevTools,
@@ -196,11 +283,13 @@ const patchers = [
     apply: (contents) => {
       const nullability = patchTrackPlayerNullability(contents);
       const turboModule = patchTrackPlayerTurboModuleInterop(nullability.contents);
+      const updateMetadata = patchTrackPlayerUpdateMetadataInterop(turboModule.contents);
       return {
-        contents: turboModule.contents,
-        changed: nullability.changed || turboModule.changed,
+        contents: updateMetadata.contents,
+        changed: nullability.changed || turboModule.changed || updateMetadata.changed,
       };
     },
+    stillBrokenIf: 'callback: Promise) =',
   },
   {
     file: path.join(
@@ -219,10 +308,16 @@ for (const patch of patchers) {
   const original = fs.readFileSync(patch.file, 'utf8');
   const result = patch.apply(original);
 
-  if (!result.changed) {
-    continue;
+  if (result.changed) {
+    fs.writeFileSync(patch.file, result.contents, 'utf8');
+    console.log(`Patched ${path.relative(rootDir, patch.file)}`);
   }
 
-  fs.writeFileSync(patch.file, result.contents, 'utf8');
-  console.log(`Patched ${path.relative(rootDir, patch.file)}`);
+  // 패치 대상 문구가 바뀌어 패치가 조용히 빠지면 앱이 실행 중에 죽는다. 설치 때 알린다.
+  if (patch.stillBrokenIf && result.contents.includes(patch.stillBrokenIf)) {
+    console.warn(
+      `[apply-dev-patches] 패치가 적용되지 않았습니다: ${path.relative(rootDir, patch.file)} ` +
+        `("${patch.stillBrokenIf}" 가 남아 있음). 라이브러리 버전을 확인하세요.`
+    );
+  }
 }

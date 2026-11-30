@@ -17,7 +17,7 @@
  * Metro 서버를 띄워 hot reload를 쓰고 싶을 땐 이 플러그인을 잠시 비활성화하거나,
  * 환경변수 ETMUSIC_KEEP_METRO=1 로 설정하고 prebuild 하면 된다.
  */
-const { withAppBuildGradle } = require('@expo/config-plugins');
+const { withAppBuildGradle } = require('expo/config-plugins');
 
 const SENTINEL = '/* expo:bundle-in-debug */';
 // react { } 블록 끝부분(autolinkLibrariesWithApp() 직전)에 끼워 넣을 라인.
