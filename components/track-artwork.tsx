@@ -43,6 +43,8 @@ interface TrackArtworkProps {
   size: number;
   borderRadius?: number;
   active?: boolean;
+  /** 이미지가 없거나 불러오지 못했을 때 자리 채움 상자를 줄이는 비율 (기본 1). */
+  placeholderScale?: number;
 }
 
 export function TrackArtwork({
@@ -52,6 +54,7 @@ export function TrackArtwork({
   size,
   borderRadius = 6,
   active = false,
+  placeholderScale = 1,
 }: TrackArtworkProps) {
   // 불러오기에 실패한 artwork URI 를 기억한다. URI 가 바뀌면 저절로 다시 시도한다.
   const [failedArtwork, setFailedArtwork] = useState<string | null>(null);
@@ -61,14 +64,15 @@ export function TrackArtwork({
   const showImage = Boolean(artwork) && !hasFailed;
   const fallbackColor = pickFallbackColor(trackId || title || 'unknown');
   const initial = pickInitial(title);
+  const boxSize = showImage ? size : size * placeholderScale;
 
   return (
     <View
       style={[
         styles.container,
         {
-          width: size,
-          height: size,
+          width: boxSize,
+          height: boxSize,
           borderRadius,
           backgroundColor: fallbackColor,
         },
@@ -85,7 +89,7 @@ export function TrackArtwork({
         <Text
           style={[
             styles.initial,
-            { fontSize: Math.max(12, size * 0.42) },
+            { fontSize: Math.max(12, boxSize * 0.42) },
           ]}
           numberOfLines={1}
         >

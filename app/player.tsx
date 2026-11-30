@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  Dimensions,
   ScrollView,
   StyleSheet,
   Text,
@@ -40,10 +39,13 @@ const PLAYBACK_RATE_OPTIONS = [
   { value: 2.0, label: '2×', hint: '매우 빠르게' },
 ];
 
-// 컨테이너 padding(24) * 2 + 좌우 여백을 고려해 화면 너비에서 빼고,
-// 너무 큰 화면에서는 320px 이상으로 키우지 않도록 클램프한다.
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const ARTWORK_SIZE = Math.min(SCREEN_WIDTH - 48, 320);
+// 앨범 아트는 다른 컨트롤을 놓고 남은 자리에 맞춘다. 그래야 스크롤 없이 한 화면에 든다.
+// 큰 화면에서는 320 을 넘기지 않는다.
+const ARTWORK_MAX_SIZE = 320;
+// 남은 자리가 이보다 작으면 줄이지 않고 화면을 스크롤하게 둔다.
+const ARTWORK_MIN_AREA = 140;
+// 앨범 아트가 없거나 못 불러온 곡은 색 바탕에 글자 하나뿐이라 작게 그린다.
+const PLACEHOLDER_SCALE = 0.5;
 
 // 풀스크린 플레이어 배경: 배터리 절약 모드면 단색, 아니면 동적 팔레트 그라디언트.
 // 모듈 스코프에 정의해 컴포넌트 정체성을 고정한다 (PlayerScreen 내부에 두면
@@ -111,6 +113,12 @@ export default function PlayerScreen() {
   const [rateModalVisible, setRateModalVisible] = useState(false);
   // 앨범 아트 ↔ 가사 토글. 곡이 바뀌면 다시 앨범 아트로 돌아간다.
   const [showLyrics, setShowLyrics] = useState(false);
+  // 앨범 아트 자리의 실제 크기. 재기 전에는 그리지 않아 크기가 튀지 않는다.
+  const [artArea, setArtArea] = useState<{ width: number; height: number } | null>(null);
+  // 내용이 화면에 다 들면 스크롤을 끈다. 켜 두면 안드로이드에서 당길 때 화면이 늘어나 움직인다.
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
+  const needsScroll = contentHeight > viewportHeight + 1;
   // 곡이 바뀌면 렌더 중에 바로 앨범 아트로 되돌린다 (effect 안 setState 를 피한다).
   const currentTrackId = currentTrack?.id ?? null;
   const [lastTrackId, setLastTrackId] = useState(currentTrackId);
@@ -227,6 +235,11 @@ export default function PlayerScreen() {
           style={styles.scroll}
           contentContainerStyle={styles.container}
           showsVerticalScrollIndicator={false}
+          bounces={false}
+          overScrollMode="never"
+          scrollEnabled={needsScroll}
+          onLayout={(e) => setViewportHeight(e.nativeEvent.layout.height)}
+          onContentSizeChange={(_, height) => setContentHeight(height)}
         >
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.closeBtn}>
@@ -248,20 +261,29 @@ export default function PlayerScreen() {
       </View>
 
       {/* 앨범 아트 ↔ 가사 토글. 같은 영역을 차지해 토글 시 레이아웃 점프 없음. */}
-      <View style={[styles.artworkWrap, { height: ARTWORK_SIZE }]}>
-        {showLyrics ? (
+      <View
+        style={styles.artworkWrap}
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout;
+          setArtArea((prev) =>
+            prev && prev.width === width && prev.height === height ? prev : { width, height },
+          );
+        }}
+      >
+        {artArea === null ? null : showLyrics ? (
           <LyricsView
             status={lyricsState.status}
             lyrics={lyricsState.lyrics}
             positionMs={position}
-            height={ARTWORK_SIZE}
+            height={artArea.height}
           />
         ) : (
           <TrackArtwork
             artwork={currentTrack.artwork}
             title={currentTrack.title}
             trackId={currentTrack.id}
-            size={ARTWORK_SIZE}
+            size={Math.min(artArea.width, artArea.height, ARTWORK_MAX_SIZE)}
+            placeholderScale={PLACEHOLDER_SCALE}
             borderRadius={16}
           />
         )}
@@ -275,10 +297,15 @@ export default function PlayerScreen() {
         </Text>
       </View>
 
-      {/* 보조 컨트롤: 큐 / 가사 / 속도 / 타이머 */}
-      <View style={styles.secondaryControls}>
+      {/* 보조 컨트롤: 큐 / 가사 / 속도 / 타이머 / A / B. 한 줄로 두고 넘치면 옆으로 민다. */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.secondaryScroll}
+        contentContainerStyle={styles.secondaryControls}
+      >
         <TouchableOpacity style={styles.chipBtn} onPress={() => router.push('/queue')}>
-          <Ionicons name="list-outline" size={16} color="#fff" />
+          <Ionicons name="list-outline" size={14} color="#fff" />
           <Text style={styles.chipBtnText}>큐</Text>
         </TouchableOpacity>
 
@@ -288,7 +315,7 @@ export default function PlayerScreen() {
         >
           <Ionicons
             name={showLyrics ? 'document-text' : 'document-text-outline'}
-            size={16}
+            size={14}
             color={showLyrics ? '#041107' : '#fff'}
           />
           <Text style={[styles.chipBtnText, showLyrics && styles.chipBtnTextActive]}>
@@ -302,7 +329,7 @@ export default function PlayerScreen() {
         >
           <Ionicons
             name="speedometer-outline"
-            size={16}
+            size={14}
             color={rateActive ? '#041107' : '#fff'}
           />
           <Text style={[styles.chipBtnText, rateActive && styles.chipBtnTextActive]}>
@@ -316,7 +343,7 @@ export default function PlayerScreen() {
         >
           <Ionicons
             name={sleepActive ? 'moon' : 'moon-outline'}
-            size={16}
+            size={14}
             color={sleepActive ? '#041107' : '#fff'}
           />
           <Text style={[styles.chipBtnText, sleepActive && styles.chipBtnTextActive]}>
@@ -329,11 +356,6 @@ export default function PlayerScreen() {
           style={[styles.chipBtn, aActive && styles.chipBtnActive]}
           onPress={handleA}
         >
-          <Ionicons
-            name="flag-outline"
-            size={16}
-            color={aActive ? '#041107' : '#fff'}
-          />
           <Text style={[styles.chipBtnText, aActive && styles.chipBtnTextActive]}>
             {aLabel}
           </Text>
@@ -343,16 +365,12 @@ export default function PlayerScreen() {
           style={[styles.chipBtn, loopActive && styles.chipBtnActive]}
           onPress={handleB}
         >
-          <Ionicons
-            name={loopActive ? 'repeat' : 'flag'}
-            size={16}
-            color={loopActive ? '#041107' : '#fff'}
-          />
+          {loopActive ? <Ionicons name="repeat" size={14} color="#041107" /> : null}
           <Text style={[styles.chipBtnText, loopActive && styles.chipBtnTextActive]}>
             {bLabel}
           </Text>
         </TouchableOpacity>
-      </View>
+      </ScrollView>
 
       {/* 진행 바 */}
       <ProgressBar position={position} duration={duration} onSeek={seekTo} />
@@ -455,12 +473,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   container: {
-    // 작은 화면에서도 모든 컨트롤(셔플/이전/재생/다음/반복)이 닿도록
-    // ScrollView contentContainer로 사용. 화면이 충분히 크면 콘텐츠가 정렬되고
-    // 작으면 스크롤 가능.
+    // flexGrow 로 화면 높이를 채우고 앨범 아트 자리가 남은 높이를 가져간다.
+    // 그래서 보통 화면에서는 스크롤이 없다. 아주 작은 화면에서만 스크롤된다.
+    flexGrow: 1,
     padding: 24,
-    paddingBottom: 32,
-    gap: 24,
+    paddingBottom: 24,
+    gap: 20,
   },
   header: {
     flexDirection: 'row',
@@ -494,9 +512,10 @@ const styles = StyleSheet.create({
     color: '#041107',
   },
   artworkWrap: {
+    flex: 1,
+    minHeight: ARTWORK_MIN_AREA,
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 8,
   },
   skipRow: {
     flexDirection: 'row',
@@ -535,17 +554,22 @@ const styles = StyleSheet.create({
     color: '#888',
     fontSize: 16,
   },
+  secondaryScroll: {
+    // 가로 ScrollView 가 세로로 늘어나지 않게 한다.
+    flexGrow: 0,
+  },
   secondaryControls: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    rowGap: 8,
+    gap: 6,
   },
   chipBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
+    justifyContent: 'center',
+    gap: 4,
+    // 글자 하나뿐인 A · B 칩도 손가락으로 누를 만한 너비를 갖게 한다.
+    minWidth: 44,
+    paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 999,
     backgroundColor: '#1e1e1e',
@@ -558,7 +582,7 @@ const styles = StyleSheet.create({
   },
   chipBtnText: {
     color: '#fff',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
   },
   chipBtnTextActive: {

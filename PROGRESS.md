@@ -93,15 +93,14 @@
 - [x] frosted 글래스 (미니플레이어, 바텀시트)
 - [x] 빈 상태 화면 (곡 없음 / 플레이리스트 없음 / 검색 결과 없음)
 - [x] 권한 거부 안내 UI (미디어 권한 요청 가이드)
-- [ ] 풀스크린 플레이어를 스크롤 없이 한 화면에 담기 (2026-11-30 요청)
-  - 지금: S24 Ultra(SM-S928N)에서 재생 버튼이 화면 아래로 밀려 스크롤해야 보임
-  - 앨범 아트 크기 줄이기 — `app/player.tsx`의 `ARTWORK_SIZE`(지금 최대 320)
-  - 앨범 아트가 없는 곡의 자리 채움 이미지(초록 배경 + 글자)는 의미가 없으므로 더 작게
-  - 칩 줄(큐 / 속도 / 타이머 / A / B)이 두 줄로 넘어가는 것도 함께 정리
+- [x] 풀스크린 플레이어를 스크롤 없이 한 화면에 담기 (2026-11-30 요청 · 같은 날 S24 Ultra 에서 확인)
+  - 앨범 아트는 다른 컨트롤을 놓고 남은 자리에 맞춘다(최대 320). 내용이 다 들면 스크롤을 끈다
+  - 앨범 아트가 없거나 못 불러온 곡의 자리 채움 상자는 절반 크기
+  - 칩 줄(큐 / 가사 / 속도 / 타이머 / A / B)은 한 줄. 넘치면 옆으로 민다
 
 ### 라이브러리 고도화
 
-- [ ] 아티스트 / 앨범 / 폴더 분류
+- [ ] ~~아티스트 / 앨범 / 폴더 분류~~ — 하지 않는다 (2026-11-30). 내 녹음본을 듣는 앱이라 아티스트 · 앨범이 하나뿐이다
 - [x] 중복 파일 필터링
 - [ ] 스캔 제외 폴더 설정
 - [x] 메타데이터 fallback 처리 (제목/아티스트 없음 대응)
@@ -142,7 +141,7 @@
 
 - [ ] `react-native-track-player` v4는 개발 중단. 지금은 패치 3개로 동작. 대체(`expo-audio`, `react-native-nitro-player`, `@rntp/player` v5) 검토
 - [ ] `react-native-draggable-flatlist`는 방치 상태. `react-native-sortables` 등으로 교체 검토
-- [ ] `react-native-pitchy` 1.3.1이 onnxruntime을 끌고 와 APK가 커짐. 16KB 페이지 정렬도 안 됨 (`libreact-native-pitchy.so`, `libonnxruntime*.so`)
+- [ ] `react-native-pitchy` 1.3.1이 onnxruntime을 끌고 와 APK가 커짐. 16KB 페이지 정렬도 안 됨 (`libreact-native-pitchy.so`, `libonnxruntime*.so`). 켤 때마다 뜨던 「Android 앱 호환성」 창은 `plugins/with-page-size-compat.js`(`android:pageSizeCompat`)로 숨겼다 — 임시 조치
 - [ ] `fuzzysort` 4, `eslint` 10, `async-storage` 3은 메이저 변경이라 올리지 않음
 - [ ] iOS는 Xcode가 없어 빌드하지 못함. `ios/` 폴더는 SDK 54 때 것
 
