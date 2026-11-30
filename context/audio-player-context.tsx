@@ -129,7 +129,9 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
             throw error;
           }
 
-          await TrackPlayer.setupPlayer();
+          // 다른 앱이 소리를 내면 안드로이드가 오디오 포커스를 가져간다.
+          // 이 옵션이 꺼져 있으면(기본값) 포커스를 잃어도 재생이 계속되어 소리가 겹친다.
+          await TrackPlayer.setupPlayer({ autoHandleInterruptions: true });
         }
 
         await TrackPlayer.updateOptions({
