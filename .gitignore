@@ -41,3 +41,6 @@ app-example
 # generated native folders
 /ios
 /android
+
+# Android Studio 가 만드는 기기 목록 캐시
+.idea/caches/
