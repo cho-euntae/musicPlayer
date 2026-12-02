@@ -3,7 +3,6 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { AudioPlayerProvider } from '@/context/audio-player-context';
 import { usePlayerStore } from '@/store/player-store';
 import { useMediaLibrary } from '@/hooks/use-media-library';
@@ -63,28 +62,26 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <BottomSheetModalProvider>
-        <AudioPlayerProvider>
-          <AppInitializer />
-          <ThemedStatusBar />
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen
-              name="player"
-              options={{
-                presentation: 'modal',
-                animation: 'slide_from_bottom',
-              }}
-            />
-            <Stack.Screen name="queue" />
-            <Stack.Screen name="playlist/[id]" />
-            <Stack.Screen name="settings" />
-            <Stack.Screen name="trainer/mic-test" />
-            <Stack.Screen name="trainer/range-test" />
-            <Stack.Screen name="trainer/scale-practice" />
-          </Stack>
-        </AudioPlayerProvider>
-      </BottomSheetModalProvider>
+      <AudioPlayerProvider>
+        <AppInitializer />
+        <ThemedStatusBar />
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen
+            name="player"
+            options={{
+              presentation: 'modal',
+              animation: 'slide_from_bottom',
+            }}
+          />
+          <Stack.Screen name="queue" />
+          <Stack.Screen name="playlist/[id]" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="trainer/mic-test" />
+          <Stack.Screen name="trainer/range-test" />
+          <Stack.Screen name="trainer/scale-practice" />
+        </Stack>
+      </AudioPlayerProvider>
     </GestureHandlerRootView>
   );
 }

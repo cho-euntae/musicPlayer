@@ -1,14 +1,6 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  BottomSheetBackdrop,
-  type BottomSheetBackdropProps,
-  BottomSheetModal,
-  BottomSheetView,
-} from '@gorhom/bottom-sheet';
-import { BlurView } from 'expo-blur';
-import { usePlayerStore } from '@/store/player-store';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export interface OptionItem<V> {
   value: V;
@@ -26,9 +18,10 @@ interface OptionsSheetModalProps<V> {
   onClose: () => void;
 }
 
-// 외부 API(visible/onClose)는 종전 그대로 유지하고 내부만 @gorhom/bottom-sheet
-// 기반으로 교체. 호출자 측 변경 없이 드래그-다운 / 백드롭 탭 닫기 / 부드러운
-// 스프링 슬라이드 등 표준 바텀시트 UX를 그대로 얻는다.
+// 아래에서 올라오는 선택 창. React Native 기본 Modal 로 만든다.
+// @gorhom/bottom-sheet 로 만들었으나 Expo SDK 58(RN 0.88 · reanimated 4.7 · gesture-handler 3.3)
+// 로 올린 뒤 눌러도 창이 뜨지 않아 2026-12-01 에 기본 Modal 로 되돌렸다.
+// 닫는 길: 바깥 누르기 · [닫기] · 안드로이드 뒤로 가기.
 export function OptionsSheetModal<V>({
   visible,
   title,
@@ -38,95 +31,88 @@ export function OptionsSheetModal<V>({
   onSelect,
   onClose,
 }: OptionsSheetModalProps<V>) {
-  const sheetRef = useRef<BottomSheetModal>(null);
-  const batterySaverEnabled = usePlayerStore((s) => s.batterySaverEnabled);
-
-  useEffect(() => {
-    if (visible) {
-      sheetRef.current?.present();
-    } else {
-      sheetRef.current?.dismiss();
-    }
-  }, [visible]);
-
-  const renderBackdrop = useCallback(
-    (props: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop
-        {...props}
-        appearsOnIndex={0}
-        disappearsOnIndex={-1}
-        pressBehavior="close"
-        opacity={0.5}
-      />
-    ),
-    [],
-  );
+  // 아래 시스템 내비게이션 바(3버튼 48dp · 제스처 24dp)에 [닫기] 가 가리지 않게 한다.
+  const insets = useSafeAreaInsets();
 
   return (
-    <BottomSheetModal
-      ref={sheetRef}
-      enableDynamicSizing
-      onDismiss={onClose}
-      backdropComponent={renderBackdrop}
-      backgroundStyle={styles.background}
-      handleIndicatorStyle={styles.handle}
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
     >
-      <BottomSheetView style={styles.content}>
-        {/* 시트 표면을 frosted 글래스로 처리하여 부드러운 깊이감 부여 */}
-        {!batterySaverEnabled && (
-          <BlurView
-            intensity={55}
-            tint="dark"
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          />
-        )}
+      <TouchableOpacity
+        style={styles.overlay}
+        activeOpacity={1}
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel="닫기"
+      />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + SHEET_BOTTOM_GAP }]}>
+        <View style={styles.handle} />
         <View style={styles.header}>
           <Text style={styles.title}>{title}</Text>
           {description ? <Text style={styles.description}>{description}</Text> : null}
         </View>
         <View style={styles.divider} />
-        {options.map((option) => {
-          const isSelected = option.value === selectedValue;
-          return (
-            <TouchableOpacity
-              key={String(option.value)}
-              style={styles.item}
-              onPress={() => onSelect(option.value)}
-            >
-              <View style={styles.itemInfo}>
-                <Text style={styles.itemLabel}>{option.label}</Text>
-                {option.hint ? <Text style={styles.itemHint}>{option.hint}</Text> : null}
-              </View>
-              {isSelected ? (
-                <Ionicons name="checkmark-circle" size={22} color="#1DB954" />
-              ) : (
-                <Ionicons name="ellipse-outline" size={22} color="#3a3a3a" />
-              )}
-            </TouchableOpacity>
-          );
-        })}
-      </BottomSheetView>
-    </BottomSheetModal>
+        <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
+          {options.map((option) => {
+            const isSelected = option.value === selectedValue;
+            return (
+              <TouchableOpacity
+                key={String(option.value)}
+                style={styles.item}
+                onPress={() => onSelect(option.value)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: isSelected }}
+              >
+                <View style={styles.itemInfo}>
+                  <Text style={styles.itemLabel}>{option.label}</Text>
+                  {option.hint ? <Text style={styles.itemHint}>{option.hint}</Text> : null}
+                </View>
+                {isSelected ? (
+                  <Ionicons name="checkmark-circle" size={22} color="#1DB954" />
+                ) : (
+                  <Ionicons name="ellipse-outline" size={22} color="#3a3a3a" />
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+        <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+          <Text style={styles.closeText}>닫기</Text>
+        </TouchableOpacity>
+      </View>
+    </Modal>
   );
 }
 
+// [닫기] 아래 여백. 시스템 내비게이션 바 높이에 더한다.
+const SHEET_BOTTOM_GAP = 16;
+
 const styles = StyleSheet.create({
-  background: {
-    // BlurView가 콘텐츠 위에 깔리므로 base는 반투명 다크.
-    backgroundColor: 'rgba(30, 30, 30, 0.6)',
+  overlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)' },
+  sheet: {
+    backgroundColor: '#1e1e1e',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    maxHeight: '75%',
   },
   handle: {
-    backgroundColor: '#5a5a5a',
+    alignSelf: 'center',
     width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#5a5a5a',
+    marginTop: 10,
   },
-  content: {
-    paddingBottom: 32,
-  },
-  header: { padding: 20, gap: 4 },
+  header: { padding: 20, paddingTop: 14, gap: 4 },
   title: { color: '#fff', fontSize: 17, fontWeight: 'bold' },
   description: { color: '#888', fontSize: 13, lineHeight: 19 },
   divider: { height: 1, backgroundColor: '#2a2a2a', marginHorizontal: 16 },
+  list: { flexGrow: 0 },
   item: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -137,4 +123,13 @@ const styles = StyleSheet.create({
   itemInfo: { flex: 1, gap: 2 },
   itemLabel: { color: '#fff', fontSize: 15, fontWeight: '600' },
   itemHint: { color: '#888', fontSize: 12 },
+  closeBtn: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingVertical: 14,
+    borderRadius: 10,
+    backgroundColor: '#2a2a2a',
+    alignItems: 'center',
+  },
+  closeText: { color: '#fff', fontSize: 15, fontWeight: '500' },
 });

@@ -10,7 +10,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { useCurrentTrack, usePlayerStore } from '@/store/player-store';
 import { useAudioControl } from '@/context/audio-player-context';
 import { ProgressBar } from '@/components/player/progress-bar';
@@ -221,15 +220,6 @@ export default function PlayerScreen() {
       primary={palette.primary}
       secondary={palette.secondary}
     >
-      {/*
-        BottomSheetModalProvider를 이 화면에서도 한 번 더 감싼다.
-        player 라우트는 Stack에서 presentation: 'modal'로 띄워지는데,
-        이 경우 iOS에선 native modal viewcontroller 위로 콘텐츠가 올라가지만
-        @gorhom/bottom-sheet의 portal은 root provider에 그려지므로
-        시트가 모달 화면 뒤로 깔려서 버튼이 안 보이거나 탭이 안 먹는다.
-        스크린-로컬 provider를 두면 시트가 이 화면 위로 올라온다.
-      */}
-      <BottomSheetModalProvider>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView
           style={styles.scroll}
@@ -421,11 +411,6 @@ export default function PlayerScreen() {
       />
         </ScrollView>
 
-        {/*
-          BottomSheet는 portal로 그려지므로 ScrollView 콘텐츠 안에 두면
-          레이아웃에는 영향 없지만 코드 가독성이 떨어진다.
-          SafeAreaView 직속으로 빼서 트리 구조를 명확히 한다.
-        */}
         <OptionsSheetModal
           visible={sleepModalVisible}
           title="슬립 타이머"
@@ -456,7 +441,6 @@ export default function PlayerScreen() {
           onClose={() => setRateModalVisible(false)}
         />
       </SafeAreaView>
-      </BottomSheetModalProvider>
     </PlayerBackground>
   );
 }
