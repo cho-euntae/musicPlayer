@@ -1,7 +1,7 @@
 /**
  * Expo config plugin: 16KB 페이지 호환 모드를 켠다.
  *
- * react-native-pitchy 와 그 안의 onnxruntime 이 4KB 기준으로 빌드돼 있다.
+ * react-native-pitchy(libreact-native-pitchy.so)가 4KB 기준으로 빌드돼 있다.
  * 새 안드로이드는 이런 앱을 켤 때마다 "Android 앱 호환성" 창을 띄운다.
  * android:pageSizeCompat="enabled" 를 두면 시스템이 창 없이 호환 모드로 돌린다.
  *

@@ -122,6 +122,13 @@
 
 ## 작업 로그
 
+### 2026-12-02 (APK 크기 줄이기)
+
+- Debug APK 325MB → 90MB
+- `plugins/with-android-archs.js`: 빌드 대상 CPU를 `arm64-v8a` 하나로 줄였다. 네 가지를 다 넣던 것이 크기의 대부분이었다
+- `react-native-pitchy` 1.3.1 → 1.2.0 고정. onnxruntime이 빠졌다
+- 검증: `tsc`, `jest`(47개) 통과, Debug 빌드 성공. 노래 연습(Trainer)은 폰에서 확인 전
+
 ### 2026-12-01 (SDK 58 뒤 깨진 조작 고치기)
 
 - 선택 창: `@gorhom/bottom-sheet`가 SDK 58에서 열리지 않아 뺐다. `OptionsSheetModal`은 React Native 기본 `Modal`로 만든다. 아래 2026-04-29 기록의 바텀시트 설명은 옛 내용이다
@@ -150,7 +157,7 @@
 
 - [ ] `react-native-track-player` v4는 개발 중단. 지금은 패치 3개로 동작. 대체(`expo-audio`, `react-native-nitro-player`, `@rntp/player` v5) 검토
 - [x] `react-native-draggable-flatlist`는 SDK 58에서 끌기가 안 되어 뺐다 (2026-12-01). 플레이리스트도 재생 큐처럼 ∧∨ 단추로 옮긴다
-- [ ] `react-native-pitchy` 1.3.1이 onnxruntime을 끌고 와 APK가 커짐. 16KB 페이지 정렬도 안 됨 (`libreact-native-pitchy.so`, `libonnxruntime*.so`). 켤 때마다 뜨던 「Android 앱 호환성」 창은 `plugins/with-page-size-compat.js`(`android:pageSizeCompat`)로 숨겼다 — 임시 조치
+- [ ] `react-native-pitchy`는 1.2.0으로 고정했다 (2026-12-02). 1.3.x는 onnxruntime을 끌고 와 CPU 하나당 17MB쯤 늘어난다. `libreact-native-pitchy.so` 하나가 아직 4KB 정렬이라 `plugins/with-page-size-compat.js`(`android:pageSizeCompat`)는 그대로 둔다 — 임시 조치
 - [ ] `fuzzysort` 4, `eslint` 10, `async-storage` 3은 메이저 변경이라 올리지 않음
 - [ ] iOS는 Xcode가 없어 빌드하지 못함. `ios/` 폴더는 SDK 54 때 것
 
