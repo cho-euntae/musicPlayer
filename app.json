@@ -71,7 +71,6 @@
       ],
       "expo-web-browser",
       "./plugins/with-kotlin-jvm-target",
-      "./plugins/with-page-size-compat",
       "./plugins/with-android-archs",
       "./plugins/with-bundle-in-debug",
       [

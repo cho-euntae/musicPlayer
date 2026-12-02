@@ -220,7 +220,35 @@ function patchTrackPlayerUpdateMetadataInterop(contents) {
   return tail.changed ? tail : { contents, changed: false };
 }
 
+// react-native-pitchy 의 libreact-native-pitchy.so 는 빌드할 때 이 컴퓨터에서 컴파일한다.
+// NDK 27 은 따로 말하지 않으면 4KB 페이지 기준으로 링크한다.
+// 16KB 페이지 기기(새 안드로이드)는 4KB 기준 라이브러리가 든 앱에 호환성 경고를 띄운다.
+// 링크 옵션을 붙여 16KB 기준으로 만든다. NDK 28 이상으로 올리면 기본값이 16KB 라 이 패치를 지운다.
+const PITCHY_PAGE_SIZE_MARKER = 'max-page-size=16384';
+
+function patchPitchyPageSize(contents) {
+  if (contents.includes(PITCHY_PAGE_SIZE_MARKER)) {
+    return { contents, changed: false };
+  }
+  if (!contents.includes('add_library(react-native-pitchy')) {
+    console.warn(
+      '[apply-dev-patches] react-native-pitchy 의 CMakeLists.txt 모양이 바뀌었습니다. ' +
+        '16KB 페이지 패치를 넣지 못했습니다.'
+    );
+    return { contents, changed: false };
+  }
+  const addition = `
+# etmusic: 16KB 페이지 기준으로 링크한다 (scripts/apply-dev-patches.js 가 넣음)
+target_link_options(react-native-pitchy PRIVATE "-Wl,-z,${PITCHY_PAGE_SIZE_MARKER}")
+`;
+  return { contents: contents.replace(/\n*$/, '\n') + addition, changed: true };
+}
+
 const patchers = [
+  {
+    file: path.join(rootDir, 'node_modules/react-native-pitchy/android/CMakeLists.txt'),
+    apply: patchPitchyPageSize,
+  },
   {
     file: path.join(rootDir, 'node_modules/expo/src/launch/withDevTools.tsx'),
     apply: patchExpoDevTools,

@@ -127,6 +127,7 @@
 - Debug APK 325MB → 90MB
 - `plugins/with-android-archs.js`: 빌드 대상 CPU를 `arm64-v8a` 하나로 줄였다. 네 가지를 다 넣던 것이 크기의 대부분이었다
 - `react-native-pitchy` 1.3.1 → 1.2.0 고정. onnxruntime이 빠졌다
+- 16KB 페이지: pitchy의 `CMakeLists.txt`에 링크 옵션(`max-page-size=16384`)을 넣는 패치를 추가했다. APK 안 네이티브 라이브러리 27개가 모두 16KB 기준이다. 경고 창을 숨기던 `android:pageSizeCompat`을 뺐다
 - 검증: `tsc`, `jest`(47개) 통과, Debug 빌드 성공. 노래 연습(Trainer)은 폰에서 확인 전
 
 ### 2026-12-01 (SDK 58 뒤 깨진 조작 고치기)
@@ -157,7 +158,7 @@
 
 - [ ] `react-native-track-player` v4는 개발 중단. 지금은 패치 3개로 동작. 대체(`expo-audio`, `react-native-nitro-player`, `@rntp/player` v5) 검토
 - [x] `react-native-draggable-flatlist`는 SDK 58에서 끌기가 안 되어 뺐다 (2026-12-01). 플레이리스트도 재생 큐처럼 ∧∨ 단추로 옮긴다
-- [ ] `react-native-pitchy`는 1.2.0으로 고정했다 (2026-12-02). 1.3.x는 onnxruntime을 끌고 와 CPU 하나당 17MB쯤 늘어난다. `libreact-native-pitchy.so` 하나가 아직 4KB 정렬이라 `plugins/with-page-size-compat.js`(`android:pageSizeCompat`)는 그대로 둔다 — 임시 조치
+- [x] 16KB 페이지: `react-native-pitchy`는 1.2.0으로 고정했다 (1.3.x는 onnxruntime을 끌고 온다). `libreact-native-pitchy.so`는 `scripts/apply-dev-patches.js`가 16KB 기준으로 링크하게 한다. 4KB 라이브러리가 0개가 되어 `with-page-size-compat` 플러그인을 지웠다 (2026-12-02). NDK 28 이상으로 올리면 이 패치도 지운다
 - [ ] `fuzzysort` 4, `eslint` 10, `async-storage` 3은 메이저 변경이라 올리지 않음
 - [ ] iOS는 Xcode가 없어 빌드하지 못함. `ios/` 폴더는 SDK 54 때 것
 
