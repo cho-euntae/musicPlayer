@@ -20,6 +20,8 @@ interface AudioPlayerContextValue {
   playPrev: () => void;
   // 현재 위치 기준으로 상대 시킹. 음수면 뒤로, 양수면 앞으로.
   skipBy: (deltaMs: number) => void;
+  // 재생 큐에서 곡 하나를 옮긴다. 재생은 끊지 않는다.
+  moveInQueue: (fromIndex: number, toIndex: number) => void;
 }
 
 const AudioPlayerContext = createContext<AudioPlayerContextValue>({
@@ -27,6 +29,7 @@ const AudioPlayerContext = createContext<AudioPlayerContextValue>({
   seekTo: () => {},
   playPrev: () => {},
   skipBy: () => {},
+  moveInQueue: () => {},
 });
 
 // 5초 이내에 "이전" 버튼을 누르면 진짜 이전 곡으로,
@@ -47,6 +50,33 @@ function isPlayerNotInitialized(error: unknown) {
 
 function isPlaybackActive(state: State | undefined) {
   return state === State.Playing || state === State.Buffering;
+}
+
+// 재생 상태를 화면의 재생/일시정지 표시로 바꾼다.
+// Loading · Buffering · Ready 는 탐색이나 곡 전환 중에 잠깐 지나가는 상태다.
+// 이때는 null 을 돌려주고, 부르는 쪽은 표시를 그대로 둔다.
+// 이 상태들을 반영하면 게이지를 누를 때 버튼이 1초 안에 여러 번 바뀐다.
+function resolveIsPlaying(state: State | undefined): boolean | null {
+  switch (state) {
+    case State.Playing:
+      return true;
+    case State.Paused:
+    case State.Stopped:
+    case State.Ended:
+    case State.Error:
+    case State.None:
+      return false;
+    default:
+      return null;
+  }
+}
+
+// 탐색 직후 이 시간 동안은 주기적으로 오는 재생 위치를 무시한다.
+// 탐색 전에 읽은 옛 위치가 늦게 도착해 게이지가 뒤로 튀는 것을 막는다.
+const SEEK_HOLD_MS = 800;
+
+function buildQueueSignature(tracks: PlayerTrack[]) {
+  return tracks.map((track) => `${track.id}:${track.uri}`).join('|');
 }
 
 function logTrackPlayerError(scope: string, error: unknown) {
@@ -117,7 +147,10 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
   const syncedQueueSignatureRef = useRef('');
   const latestProgressRef = useRef(0);
   const lastCountedTrackIdRef = useRef<string | null>(null);
-  const queueSignature = queue.map((track) => `${track.id}:${track.uri}`).join('|');
+  const seekHoldUntilRef = useRef(0);
+  // 전체 큐를 플레이어에 넣는 중인 동기화의 수.
+  const queueSyncInFlightRef = useRef(0);
+  const queueSignature = buildQueueSignature(queue);
 
   const ensurePlayerSetup = useCallback(async () => {
     if (!setupPromiseRef.current) {
@@ -176,9 +209,7 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
       const restoredPosition = (currentProgress.position ?? 0) * 1000;
 
       store.restoreQueue(restoredQueue, restoredIndex, restoredPosition);
-      syncedQueueSignatureRef.current = restoredQueue
-        .map((track) => `${track.id}:${track.uri}`)
-        .join('|');
+      syncedQueueSignatureRef.current = buildQueueSignature(restoredQueue);
     }
 
     if (typeof activeIndex === 'number' && activeIndex !== store.currentIndex) {
@@ -187,7 +218,8 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
 
     setPosition((currentProgress.position ?? 0) * 1000);
     setDuration((currentProgress.duration ?? 0) * 1000);
-    setIsPlaying(isPlaybackActive(currentPlaybackState.state));
+    const resolved = resolveIsPlaying(currentPlaybackState.state);
+    setIsPlaying(resolved ?? (await TrackPlayer.getPlayWhenReady()));
   }, [ensurePlayerSetup, setDuration, setIsPlaying, setPosition]);
 
   useEffect(() => {
@@ -195,13 +227,19 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
   }, [ensurePlayerSetup]);
 
   useEffect(() => {
+    setDuration((progress.duration ?? 0) * 1000);
+    if (Date.now() < seekHoldUntilRef.current) {
+      return;
+    }
     latestProgressRef.current = progress.position ?? 0;
     setPosition((progress.position ?? 0) * 1000);
-    setDuration((progress.duration ?? 0) * 1000);
   }, [progress.duration, progress.position, setDuration, setPosition]);
 
   useEffect(() => {
-    setIsPlaying(isPlaybackActive(playbackState.state));
+    const resolved = resolveIsPlaying(playbackState.state);
+    if (resolved !== null) {
+      setIsPlaying(resolved);
+    }
   }, [playbackState.state, setIsPlaying]);
 
   // 백업 경로: usePlaybackState 훅이 New Architecture(Fabric/Bridgeless)에서
@@ -209,7 +247,10 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
   // 이벤트 리스너로 직접 구독해 isPlaying을 갱신하는 보조 채널을 둔다.
   useTrackPlayerEvents([Event.PlaybackState], (event) => {
     if ('state' in event) {
-      setIsPlaying(isPlaybackActive(event.state));
+      const resolved = resolveIsPlaying(event.state);
+      if (resolved !== null) {
+        setIsPlaying(resolved);
+      }
     }
   });
 
@@ -300,7 +341,20 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
       const queueChanged = syncedQueueSignatureRef.current !== queueSignature;
 
       if (queueChanged) {
-        await TrackPlayer.setQueue(queue.map(toTrackPlayerTrack));
+        queueSyncInFlightRef.current += 1;
+        try {
+          await TrackPlayer.setQueue(queue.map(toTrackPlayerTrack));
+        } finally {
+          queueSyncInFlightRef.current -= 1;
+        }
+
+        // 넣는 사이에 큐가 또 바뀌었으면 여기서 멈춘다.
+        // 서명을 쓰지 않아야 새 동기화가 전체를 다시 맞춘다.
+        // 계속 가면 옛 순서 기준으로 다른 곡으로 건너뛴다.
+        if (isCancelled) {
+          return;
+        }
+
         syncedQueueSignatureRef.current = queueSignature;
 
         const restorePositionSeconds =
@@ -459,9 +513,43 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
   }, [ensurePlayerSetup, setIsPlaying]);
 
   const seekTo = useCallback((positionMs: number) => {
+    // 게이지를 먼저 옮긴다. 플레이어의 응답을 기다리면 늦게 움직이는 것처럼 보인다.
+    seekHoldUntilRef.current = Date.now() + SEEK_HOLD_MS;
+    latestProgressRef.current = positionMs / 1000;
+    usePlayerStore.getState().setPosition(positionMs);
     void safeTrackPlayerCall('seekTo', async () => {
       await TrackPlayer.seekTo(positionMs / 1000);
     });
+  }, []);
+
+  const moveInQueue = useCallback((fromIndex: number, toIndex: number) => {
+    const store = usePlayerStore.getState();
+    const previousQueue = store.queue;
+    store.moveTrackInQueue(fromIndex, toIndex);
+    const nextQueue = usePlayerStore.getState().queue;
+    if (nextQueue === previousQueue) {
+      return;
+    }
+
+    // 전체 큐를 넣는 중이면 한 곡 옮기기를 쓰지 않는다.
+    // 스토어만 바꿔 두면 큐 동기화가 새 순서로 전체를 다시 넣는다.
+    if (queueSyncInFlightRef.current > 0) {
+      return;
+    }
+
+    // 플레이어 안에서 한 곡만 옮긴다.
+    // 서명을 먼저 맞춰 두어 큐 동기화가 전체 곡을 다시 넣지 않게 한다.
+    // 전체를 다시 넣으면 곡이 많을 때 앱이 몇 초 멈추고 재생이 끊긴다.
+    syncedQueueSignatureRef.current = buildQueueSignature(nextQueue);
+    void (async () => {
+      try {
+        await TrackPlayer.move(fromIndex, toIndex);
+      } catch (error) {
+        logTrackPlayerError('moveInQueue', error);
+        // 실패하면 서명을 지워 다음 동기화 때 전체를 다시 맞춘다.
+        syncedQueueSignatureRef.current = '';
+      }
+    })();
   }, []);
 
   const playPrev = useCallback(() => {
@@ -497,7 +585,7 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
   }, [ensurePlayerSetup]);
 
   return (
-    <AudioPlayerContext.Provider value={{ togglePlay, seekTo, playPrev, skipBy }}>
+    <AudioPlayerContext.Provider value={{ togglePlay, seekTo, playPrev, skipBy, moveInQueue }}>
       {children}
     </AudioPlayerContext.Provider>
   );

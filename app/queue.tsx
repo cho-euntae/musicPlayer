@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { TrackItem } from '@/components/track-item';
 import { useCurrentTrack, usePlayerStore } from '@/store/player-store';
 import { TextInputModal } from '@/components/text-input-modal';
+import { useAudioControl } from '@/context/audio-player-context';
 
 export default function QueueScreen() {
   const currentTrack = useCurrentTrack();
@@ -14,7 +15,7 @@ export default function QueueScreen() {
   const setCurrentIndex = usePlayerStore((s) => s.setCurrentIndex);
   const setIsPlaying = usePlayerStore((s) => s.setIsPlaying);
   const clearQueue = usePlayerStore((s) => s.clearQueue);
-  const moveTrackInQueue = usePlayerStore((s) => s.moveTrackInQueue);
+  const { moveInQueue } = useAudioControl();
   const removeTrackFromQueue = usePlayerStore((s) => s.removeTrackFromQueue);
   const savePlaylistFromTracks = usePlayerStore((s) => s.savePlaylistFromTracks);
 
@@ -31,7 +32,7 @@ export default function QueueScreen() {
   };
 
   const handleMove = (fromIndex: number, toIndex: number) => {
-    moveTrackInQueue(fromIndex, toIndex);
+    moveInQueue(fromIndex, toIndex);
   };
 
   const handleClearQueue = () => {
