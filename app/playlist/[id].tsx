@@ -3,7 +3,6 @@ import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert } from 'react
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { usePlayerStore, useCurrentTrack, Track } from '@/store/player-store';
 import { TrackItem } from '@/components/track-item';
 import { TextInputModal } from '@/components/text-input-modal';
@@ -82,22 +81,13 @@ export default function PlaylistDetailScreen() {
     ]);
   };
 
-  const handleDragEnd = ({ from, to }: { from: number; to: number }) => {
-    if (!isCustomPlaylist || from === to) return;
+  // 재생 큐 화면과 같은 방식: ∧∨ 단추로 한 칸씩 옮긴다.
+  const handleMove = (from: number, to: number) => {
+    if (!isCustomPlaylist || to < 0 || to >= tracks.length) return;
     moveTrackInPlaylist(id, from, to);
   };
 
-  const renderTrackRow = ({
-    item,
-    index,
-    drag,
-    isActive,
-  }: {
-    item: Track;
-    index: number;
-    drag?: () => void;
-    isActive?: boolean;
-  }) => (
+  const renderTrackRow = ({ item, index }: { item: Track; index: number }) => (
     <View style={styles.trackRow}>
       <View style={styles.trackItemWrap}>
         <TrackItem
@@ -109,19 +99,32 @@ export default function PlaylistDetailScreen() {
       <View style={styles.rowActions}>
         <Text style={styles.playCountText}>{trackPlayCounts[item.id] ?? 0}회</Text>
         {isCustomPlaylist ? (
-          <TouchableOpacity
-            style={styles.dragBtn}
-            onLongPress={drag}
-            disabled={!drag}
-            delayLongPress={120}
-            hitSlop={8}
-          >
-            <Ionicons
-              name="reorder-three-outline"
-              size={20}
-              color={isActive ? '#1DB954' : '#666'}
-            />
-          </TouchableOpacity>
+          <View style={styles.moveBtns}>
+            <TouchableOpacity
+              style={styles.moveBtn}
+              onPress={() => handleMove(index, index - 1)}
+              disabled={index === 0}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="위로 옮기기"
+            >
+              <Ionicons name="chevron-up" size={18} color={index === 0 ? '#333' : '#888'} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.moveBtn}
+              onPress={() => handleMove(index, index + 1)}
+              disabled={index === tracks.length - 1}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="아래로 옮기기"
+            >
+              <Ionicons
+                name="chevron-down"
+                size={18}
+                color={index === tracks.length - 1 ? '#333' : '#888'}
+              />
+            </TouchableOpacity>
+          </View>
         ) : null}
         {(isCustomPlaylist || id === 'favorites') && (
           <TouchableOpacity
@@ -195,24 +198,6 @@ export default function PlaylistDetailScreen() {
             <Text style={styles.emptyActionText}>라이브러리에서 곡 보기</Text>
           </TouchableOpacity>
         </View>
-      ) : isCustomPlaylist ? (
-        <DraggableFlatList
-          data={tracks}
-          keyExtractor={(item) => item.id}
-          onDragEnd={handleDragEnd}
-          renderItem={({ item, getIndex, drag, isActive }) => (
-            <ScaleDecorator>
-              {renderTrackRow({
-                item,
-                index: getIndex() ?? 0,
-                drag,
-                isActive,
-              })}
-            </ScaleDecorator>
-          )}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 16 }}
-        />
       ) : (
         <FlatList
           data={tracks}
@@ -335,8 +320,14 @@ const styles = StyleSheet.create({
     minWidth: 36,
     textAlign: 'right',
   },
-  dragBtn: {
-    padding: 8,
+  moveBtns: {
+    alignItems: 'center',
+  },
+  moveBtn: {
+    width: 32,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   removeBtn: {
     padding: 8,

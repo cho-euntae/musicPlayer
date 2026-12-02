@@ -220,57 +220,7 @@ function patchTrackPlayerUpdateMetadataInterop(contents) {
   return tail.changed ? tail : { contents, changed: false };
 }
 
-// react-native-draggable-flatlist 4.0.3 은 InteractionManager 를 쓴다.
-// React Native 0.87 에서 이 API 가 없어져 앱이 죽는다. requestAnimationFrame 으로 바꾼다.
-// 라이브러리가 고쳐지거나 다른 라이브러리로 옮기면 이 패치를 지운다.
-function patchDraggableFlatListInteractionManager(contents) {
-  const withoutImport = replaceOnce(contents, '  InteractionManager,\n', '', 'import');
-  const withoutCall = replaceOnce(
-    withoutImport.contents,
-    'InteractionManager.runAfterInteractions(() => {',
-    'requestAnimationFrame(() => {',
-    'call'
-  );
-  return {
-    contents: withoutCall.contents,
-    changed: withoutImport.changed || withoutCall.changed,
-  };
-}
-
-// 빌드된 출력(lib/)은 형태가 달라 호출부만 바꾼다. jest 나 웹이 이쪽을 읽는다.
-function patchDraggableFlatListBuiltOutput(contents) {
-  const pattern = /(?:_reactNative\.)?InteractionManager\.runAfterInteractions\(/g;
-  if (!pattern.test(contents)) {
-    return { contents, changed: false };
-  }
-  return { contents: contents.replace(pattern, 'requestAnimationFrame('), changed: true };
-}
-
 const patchers = [
-  {
-    file: path.join(
-      rootDir,
-      'node_modules/react-native-draggable-flatlist/src/components/DraggableFlatList.tsx'
-    ),
-    apply: patchDraggableFlatListInteractionManager,
-    stillBrokenIf: 'InteractionManager',
-  },
-  {
-    file: path.join(
-      rootDir,
-      'node_modules/react-native-draggable-flatlist/lib/commonjs/components/DraggableFlatList.js'
-    ),
-    apply: patchDraggableFlatListBuiltOutput,
-    stillBrokenIf: 'InteractionManager.runAfterInteractions',
-  },
-  {
-    file: path.join(
-      rootDir,
-      'node_modules/react-native-draggable-flatlist/lib/module/components/DraggableFlatList.js'
-    ),
-    apply: patchDraggableFlatListBuiltOutput,
-    stillBrokenIf: 'InteractionManager.runAfterInteractions',
-  },
   {
     file: path.join(rootDir, 'node_modules/expo/src/launch/withDevTools.tsx'),
     apply: patchExpoDevTools,

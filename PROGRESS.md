@@ -122,6 +122,15 @@
 
 ## 작업 로그
 
+### 2026-12-01 (SDK 58 뒤 깨진 조작 고치기)
+
+- 선택 창: `@gorhom/bottom-sheet`가 SDK 58에서 열리지 않아 뺐다. `OptionsSheetModal`은 React Native 기본 `Modal`로 만든다. 아래 2026-04-29 기록의 바텀시트 설명은 옛 내용이다
+- 게이지: 손을 뗄 때 한 번만 탐색한다. 터치 높이를 4dp → 32dp로 넓혔다. 탐색 중 지나가는 상태(Loading · Buffering · Ready)는 재생 단추에 반영하지 않는다
+- 재생 큐: 한 칸 옮길 때 전체 곡을 다시 넣던 것을 `TrackPlayer.move`로 바꿨다. 738곡에서 몇 초 멈추고 재생이 끊기던 문제를 없앴다
+- 플레이리스트: 끌어서 옮기기를 빼고 재생 큐처럼 ∧∨ 단추로 옮긴다. `react-native-draggable-flatlist`와 그 패치 3개를 지웠다
+- 검증: `tsc`, `expo lint`, `jest`(47개) 통과. SM-S928N(Android 17)에서 네 가지 모두 확인
+- 확인 못 함: 곡을 위로 옮긴 뒤 플레이어 안쪽 목록(`getQueue`)의 순서. 앱을 강제로 닫았다 열 때 큐 복원 순서에만 영향이 있다
+
 ### 2026-11-30 (폴더 이동 + Expo SDK 58 업그레이드)
 
 - 프로젝트 폴더를 `~/Dev/choeuntae/music-player`로 옮김. Android SDK를 다시 설치함
@@ -140,7 +149,7 @@
 #### 업그레이드 뒤 남은 위험
 
 - [ ] `react-native-track-player` v4는 개발 중단. 지금은 패치 3개로 동작. 대체(`expo-audio`, `react-native-nitro-player`, `@rntp/player` v5) 검토
-- [ ] `react-native-draggable-flatlist`는 방치 상태. `react-native-sortables` 등으로 교체 검토
+- [x] `react-native-draggable-flatlist`는 SDK 58에서 끌기가 안 되어 뺐다 (2026-12-01). 플레이리스트도 재생 큐처럼 ∧∨ 단추로 옮긴다
 - [ ] `react-native-pitchy` 1.3.1이 onnxruntime을 끌고 와 APK가 커짐. 16KB 페이지 정렬도 안 됨 (`libreact-native-pitchy.so`, `libonnxruntime*.so`). 켤 때마다 뜨던 「Android 앱 호환성」 창은 `plugins/with-page-size-compat.js`(`android:pageSizeCompat`)로 숨겼다 — 임시 조치
 - [ ] `fuzzysort` 4, `eslint` 10, `async-storage` 3은 메이저 변경이라 올리지 않음
 - [ ] iOS는 Xcode가 없어 빌드하지 못함. `ios/` 폴더는 SDK 54 때 것
