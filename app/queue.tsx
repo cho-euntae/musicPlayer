@@ -8,6 +8,12 @@ import { useCurrentTrack, usePlayerStore } from '@/store/player-store';
 import { TextInputModal } from '@/components/text-input-modal';
 import { useAudioControl } from '@/context/audio-player-context';
 
+const MOVE_ICON_SIZE = 24;
+// 위·아래 단추가 붙어 있어 세로로는 넓히지 않는다
+const MOVE_HIT_SLOP = { left: 8, right: 8 };
+// 위쪽 [아래로 옮기기] 단추를 덮지 않게 위로는 넓히지 않는다
+const REMOVE_HIT_SLOP = { left: 8, right: 8, bottom: 4 };
+
 export default function QueueScreen() {
   const currentTrack = useCurrentTrack();
   const queue = usePlayerStore((s) => s.queue);
@@ -126,27 +132,31 @@ export default function QueueScreen() {
 
                 <View style={styles.actionsWrap}>
                   <TouchableOpacity
-                    style={styles.actionBtn}
+                    style={styles.moveBtn}
                     onPress={() => handleMove(index, index - 1)}
                     disabled={index === 0}
-                    hitSlop={8}
+                    hitSlop={MOVE_HIT_SLOP}
+                    accessibilityRole="button"
+                    accessibilityLabel="위로 옮기기"
                   >
                     <Ionicons
                       name="chevron-up"
-                      size={16}
+                      size={MOVE_ICON_SIZE}
                       color={index === 0 ? '#333' : '#888'}
                     />
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={styles.actionBtn}
+                    style={styles.moveBtn}
                     onPress={() => handleMove(index, index + 1)}
                     disabled={index === queue.length - 1}
-                    hitSlop={8}
+                    hitSlop={MOVE_HIT_SLOP}
+                    accessibilityRole="button"
+                    accessibilityLabel="아래로 옮기기"
                   >
                     <Ionicons
                       name="chevron-down"
-                      size={16}
+                      size={MOVE_ICON_SIZE}
                       color={index === queue.length - 1 ? '#333' : '#888'}
                     />
                   </TouchableOpacity>
@@ -154,7 +164,9 @@ export default function QueueScreen() {
                   <TouchableOpacity
                     style={styles.actionBtn}
                     onPress={() => handleRemove(item.id)}
-                    hitSlop={8}
+                    hitSlop={REMOVE_HIT_SLOP}
+                    accessibilityRole="button"
+                    accessibilityLabel="재생 큐에서 빼기"
                   >
                     <Ionicons name="close" size={18} color={index === currentIndex ? '#1DB954' : '#666'} />
                   </TouchableOpacity>
@@ -237,10 +249,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   actionsWrap: {
-    width: 36,
+    width: 44,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
+  },
+  moveBtn: {
+    width: 44,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   actionBtn: {
     width: 28,
