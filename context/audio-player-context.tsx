@@ -422,6 +422,11 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
           await TrackPlayer.skip(targetIndex, 0);
         }
 
+        // 밀려난 동기화는 지우지 않는다. 남은 값은 다음 동기화의 것이다.
+        if (isCancelled) {
+          return;
+        }
+
         clearPendingSeek();
 
         if (usePlayerStore.getState().isPlaying) {
