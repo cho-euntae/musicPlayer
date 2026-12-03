@@ -74,6 +74,8 @@ function resolveIsPlaying(state: State | undefined): boolean | null {
 // 탐색 직후 이 시간 동안은 주기적으로 오는 재생 위치를 무시한다.
 // 탐색 전에 읽은 옛 위치가 늦게 도착해 게이지가 뒤로 튀는 것을 막는다.
 const SEEK_HOLD_MS = 800;
+const SAVE_INTERVAL_ACTIVE_MS = 15000;
+const SAVE_INTERVAL_BACKGROUND_MS = 60000;
 
 function buildQueueSignature(tracks: PlayerTrack[]) {
   return tracks.map((track) => `${track.id}:${track.uri}`).join('|');
@@ -150,6 +152,9 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
   const seekHoldUntilRef = useRef(0);
   // 전체 큐를 플레이어에 넣는 중인 동기화의 수.
   const queueSyncInFlightRef = useRef(0);
+  // 큐 동기화가 시작하거나 끝날 때마다 올린다. 그 전에 읽은 플레이어 값을 버리는 데 쓴다.
+  const queueSyncGenerationRef = useRef(0);
+  const queueSyncChainRef = useRef<Promise<void>>(Promise.resolve());
   const queueSignature = buildQueueSignature(queue);
 
   const ensurePlayerSetup = useCallback(async () => {
@@ -193,6 +198,25 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
     await setupPromiseRef.current;
   }, []);
 
+  // 플레이어가 재생 중인 곡 번호를 저장소에 맞춘다.
+  // 큐를 넣는 중에는 플레이어가 잠깐 0번 곡을 가리킨다. 그 값을 받아들이면
+  // 되살린 곡 번호와 위치가 0으로 덮인다. 그래서 동기화 중이거나, 읽는 사이에
+  // 동기화가 있었으면 읽은 값을 버린다.
+  const adoptNativeActiveIndex = useCallback(async () => {
+    const isSyncing = () =>
+      queueSyncInFlightRef.current > 0 || usePlayerStore.getState().pendingSeekPosition !== null;
+
+    if (isSyncing()) return;
+    const generation = queueSyncGenerationRef.current;
+    const activeIndex = await TrackPlayer.getActiveTrackIndex();
+    if (isSyncing() || generation !== queueSyncGenerationRef.current) return;
+
+    const store = usePlayerStore.getState();
+    if (typeof activeIndex === 'number' && activeIndex !== store.currentIndex) {
+      store.setCurrentIndex(activeIndex);
+    }
+  }, []);
+
   const syncFromTrackPlayer = useCallback(async () => {
     await ensurePlayerSetup();
 
@@ -214,15 +238,13 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
       syncedQueueSignatureRef.current = buildQueueSignature(restoredQueue);
     }
 
-    if (typeof activeIndex === 'number' && activeIndex !== store.currentIndex) {
-      store.setCurrentIndex(activeIndex);
-    }
+    await adoptNativeActiveIndex();
 
     setPosition((currentProgress.position ?? 0) * 1000);
     setDuration((currentProgress.duration ?? 0) * 1000);
     const resolved = resolveIsPlaying(currentPlaybackState.state);
     setIsPlaying(resolved ?? (await TrackPlayer.getPlayWhenReady()));
-  }, [ensurePlayerSetup, setDuration, setIsPlaying, setPosition]);
+  }, [adoptNativeActiveIndex, ensurePlayerSetup, setDuration, setIsPlaying, setPosition]);
 
   useEffect(() => {
     void safeTrackPlayerCall('ensurePlayerSetup', ensurePlayerSetup);
@@ -324,7 +346,13 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
   useEffect(() => {
     let isCancelled = false;
 
-    void safeTrackPlayerCall('syncQueue', async () => {
+    // 동기화는 한 번에 하나만 돈다. 두 개가 겹치면 뒤의 것이 큐를 다시 넣어
+    // 앞의 것이 되살린 위치를 0으로 되돌린다. 그래서 앞의 것이 끝난 뒤에 시작한다.
+    const run = async () => {
+      if (isCancelled) {
+        return;
+      }
+
       await ensurePlayerSetup();
 
       if (isCancelled) {
@@ -342,50 +370,74 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
       const targetIndex = Math.min(currentIndex, queue.length - 1);
       const queueChanged = syncedQueueSignatureRef.current !== queueSignature;
 
-      if (queueChanged) {
-        queueSyncInFlightRef.current += 1;
-        try {
-          await TrackPlayer.setQueue(queue.map(toTrackPlayerTrack));
-        } finally {
-          queueSyncInFlightRef.current -= 1;
-        }
-
-        // 넣는 사이에 큐가 또 바뀌었으면 여기서 멈춘다.
-        // 서명을 쓰지 않아야 새 동기화가 전체를 다시 맞춘다.
-        // 계속 가면 옛 순서 기준으로 다른 곡으로 건너뛴다.
-        if (isCancelled) {
-          return;
-        }
-
-        syncedQueueSignatureRef.current = queueSignature;
-
-        const restorePositionSeconds =
-          pendingSeekPosition !== null
-            ? pendingSeekPosition / 1000
-            : latestProgressRef.current;
-
-        await TrackPlayer.skip(targetIndex, restorePositionSeconds);
-
-        if (usePlayerStore.getState().isPlaying) {
-          await TrackPlayer.play();
-        }
-
-        if (pendingSeekPosition !== null) {
+      // 되살릴 위치는 이 동기화가 끝나면 반드시 지운다.
+      // 남아 있으면 위치 저장과 곡 번호 맞추기가 계속 막힌다.
+      const clearPendingSeek = () => {
+        if (usePlayerStore.getState().pendingSeekPosition !== null) {
           clearPendingSeekPosition();
         }
+      };
 
-        return;
-      }
+      try {
+        if (queueChanged) {
+          // 넣고 건너뛰는 동안 플레이어는 "0번 곡이 됐다"는 신호를 보낸다.
+          // 이 신호를 받아들이면 되살린 곡 번호가 0으로 덮인다.
+          // 그래서 건너뛰기가 끝날 때까지 동기화 중으로 표시한다.
+          // 큐를 다시 넣으면 플레이어 위치가 0이 된다. 넣기 전 위치를 적어 둔다.
+          const positionBeforeSync = (await TrackPlayer.getProgress()).position ?? 0;
 
-      const activeIndex = await TrackPlayer.getActiveTrackIndex();
-      if (activeIndex !== targetIndex) {
-        await TrackPlayer.skip(targetIndex, 0);
+          queueSyncInFlightRef.current += 1;
+          queueSyncGenerationRef.current += 1;
+          try {
+            await TrackPlayer.setQueue(queue.map(toTrackPlayerTrack));
+
+            // 넣는 사이에 큐가 또 바뀌었으면 여기서 멈춘다.
+            // 서명을 쓰지 않아야 새 동기화가 전체를 다시 맞춘다.
+            // 계속 가면 옛 순서 기준으로 다른 곡으로 건너뛴다.
+            if (isCancelled) {
+              return;
+            }
+
+            // 되살릴 위치는 지금 값을 다시 읽는다. 기다리는 사이에 바뀔 수 있다.
+            const pendingNow = usePlayerStore.getState().pendingSeekPosition;
+            const restorePositionSeconds =
+              pendingNow !== null ? pendingNow / 1000 : positionBeforeSync;
+
+            await TrackPlayer.skip(targetIndex, restorePositionSeconds);
+
+            // 건너뛰기까지 끝나야 맞춘 것으로 친다.
+            // 중간에 실패하면 다음 동기화가 큐를 다시 넣는다.
+            syncedQueueSignatureRef.current = queueSignature;
+          } finally {
+            queueSyncInFlightRef.current -= 1;
+            queueSyncGenerationRef.current += 1;
+          }
+        } else {
+          const activeIndex = await TrackPlayer.getActiveTrackIndex();
+          if (activeIndex === targetIndex) {
+            // 이미 맞는 곡이다. 재생 상태는 건드리지 않는다.
+            clearPendingSeek();
+            return;
+          }
+          await TrackPlayer.skip(targetIndex, 0);
+        }
+
+        clearPendingSeek();
 
         if (usePlayerStore.getState().isPlaying) {
           await TrackPlayer.play();
         }
+      } catch (error) {
+        if (!isCancelled) {
+          clearPendingSeek();
+        }
+        throw error;
       }
-    });
+    };
+
+    queueSyncChainRef.current = queueSyncChainRef.current.then(() =>
+      safeTrackPlayerCall('syncQueue', run),
+    );
 
     return () => {
       isCancelled = true;
@@ -401,15 +453,10 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
     setPosition,
   ]);
 
-  useTrackPlayerEvents([Event.PlaybackActiveTrackChanged], (event) => {
-    if (typeof event.index !== 'number') {
-      return;
-    }
-
-    const store = usePlayerStore.getState();
-    if (event.index !== store.currentIndex) {
-      store.setCurrentIndex(event.index);
-    }
+  // 신호에 실린 곡 번호는 늦게 도착한 옛 값일 수 있다.
+  // 그래서 신호는 "바뀌었다"는 알림으로만 쓰고, 번호는 플레이어에 다시 묻는다.
+  useTrackPlayerEvents([Event.PlaybackActiveTrackChanged], () => {
+    void safeTrackPlayerCall('adoptNativeActiveIndex', adoptNativeActiveIndex);
   });
 
   useTrackPlayerEvents([Event.PlaybackError], (event) => {
@@ -447,50 +494,69 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
     }
   }, [addToRecentlyPlayed, currentTrack?.id, incrementTrackPlayCount]);
 
-  // 마지막 재생 위치를 주기적으로 AsyncStorage에 저장한다.
-  // 배터리 절약: 인터벌을 5초 -> 15초로 늘리고, 앱이 백그라운드로 가면
-  // 즉시 한 번 저장 후 인터벌을 멈춘다. 포그라운드 복귀 시 다시 시작.
-  // 화면이 꺼진 채로 재생 중일 때 발생하던 720회/h -> 0회/h 디스크 IO.
+  // 마지막 재생 위치를 저장소에 저장한다.
+  // - 화면이 켜져 있으면 15초마다, 화면 밖에서는 60초마다 저장한다.
+  // - 화면을 벗어날 때와 일시정지할 때는 바로 한 번 저장한다.
+  // 타이머(setInterval)는 화면 밖에서 돌지 않는다. 그래서 플레이어가
+  // 1초마다 보내는 진행 신호에 맞춰 저장한다. 이 신호는 화면 밖에서도 온다.
+  const lastSavedAtRef = useRef(0);
+
+  // 화면 밖에서는 useProgress 값이 늦을 수 있어 플레이어에 직접 묻는다.
+  const saveNow = useCallback(() => {
+    const before = usePlayerStore.getState();
+    // 큐를 플레이어에 넣는 중이면 플레이어 위치가 아직 0이다.
+    // 이때 저장하면 좋은 위치를 0으로 덮어쓴다.
+    if (before.queue.length === 0 || before.pendingSeekPosition !== null) {
+      return;
+    }
+    if (queueSyncInFlightRef.current > 0) {
+      return;
+    }
+    const trackIdBefore = before.queue[before.currentIndex]?.id;
+    lastSavedAtRef.current = Date.now();
+
+    void (async () => {
+      let positionSeconds = latestProgressRef.current;
+      try {
+        positionSeconds = (await TrackPlayer.getProgress()).position ?? 0;
+      } catch (error) {
+        logTrackPlayerError('savePlaybackState', error);
+      }
+
+      // 묻는 사이에 곡이 바뀌었으면 버린다. 옛 곡의 위치이기 때문이다.
+      const after = usePlayerStore.getState();
+      if (after.pendingSeekPosition !== null) return;
+      if (after.queue[after.currentIndex]?.id !== trackIdBefore) return;
+
+      savePlaybackState(positionSeconds * 1000);
+    })();
+  }, [savePlaybackState]);
+
+  useTrackPlayerEvents([Event.PlaybackProgressUpdated], () => {
+    const saveIntervalMs =
+      AppState.currentState === 'active' ? SAVE_INTERVAL_ACTIVE_MS : SAVE_INTERVAL_BACKGROUND_MS;
+    if (Date.now() - lastSavedAtRef.current >= saveIntervalMs) {
+      saveNow();
+    }
+  });
+
   useEffect(() => {
     if (!isPlaying) {
       return;
     }
 
-    let intervalId: ReturnType<typeof setInterval> | null = null;
-
-    const startInterval = () => {
-      if (intervalId !== null) return;
-      intervalId = setInterval(() => {
-        savePlaybackState(latestProgressRef.current * 1000);
-      }, 15000);
-    };
-
-    const stopInterval = () => {
-      if (intervalId !== null) {
-        clearInterval(intervalId);
-        intervalId = null;
-      }
-    };
-
-    if (AppState.currentState === 'active') {
-      startInterval();
-    }
-
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        startInterval();
-      } else {
-        // 백그라운드 진입 직전에 한 번 저장해 위치 손실을 최소화.
-        savePlaybackState(latestProgressRef.current * 1000);
-        stopInterval();
+      if (state !== 'active') {
+        saveNow();
       }
     });
 
     return () => {
-      stopInterval();
       subscription.remove();
+      // 일시정지했을 때 마지막 위치를 남긴다.
+      saveNow();
     };
-  }, [isPlaying, savePlaybackState]);
+  }, [isPlaying, saveNow]);
 
   const togglePlay = useCallback(() => {
     void safeTrackPlayerCall('togglePlay', async () => {
