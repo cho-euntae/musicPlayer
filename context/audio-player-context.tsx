@@ -384,7 +384,16 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
           // 이 신호를 받아들이면 되살린 곡 번호가 0으로 덮인다.
           // 그래서 건너뛰기가 끝날 때까지 동기화 중으로 표시한다.
           // 큐를 다시 넣으면 플레이어 위치가 0이 된다. 넣기 전 위치를 적어 둔다.
-          const positionBeforeSync = (await TrackPlayer.getProgress()).position ?? 0;
+          // 이 위치는 같은 곡을 이어 들을 때만 쓴다. 재생 중인 곡을 큐에서 빼면
+          // 다음 곡이 그 자리에 온다. 이때는 0초부터 시작한다.
+          const [progressBeforeSync, activeTrackBeforeSync] = await Promise.all([
+            TrackPlayer.getProgress(),
+            TrackPlayer.getActiveTrack(),
+          ]);
+          const isSameTrack =
+            activeTrackBeforeSync != null &&
+            String(activeTrackBeforeSync.id) === queue[targetIndex]?.id;
+          const positionBeforeSync = isSameTrack ? (progressBeforeSync.position ?? 0) : 0;
 
           queueSyncInFlightRef.current += 1;
           queueSyncGenerationRef.current += 1;
