@@ -169,7 +169,9 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
 
         await TrackPlayer.updateOptions({
           android: {
-            appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback,
+            // 최근 앱 목록에서 밀어 닫으면 재생을 멈추고 알림도 지운다.
+            // 다른 앱으로 옮겨 가거나 화면을 꺼도 재생은 계속된다.
+            appKilledPlaybackBehavior: AppKilledPlaybackBehavior.StopPlaybackAndRemoveNotification,
             alwaysPauseOnInterruption: true,
           },
           progressUpdateEventInterval: 1,
