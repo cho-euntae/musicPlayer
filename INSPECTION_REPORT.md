@@ -15,6 +15,9 @@
 ## 수정 내역
 
 ### 1. `app/player.tsx` — 풀스크린 플레이어의 슬립타이머/속도 시트 버튼이 안 보이는 버그
+
+> **2026-12-01 고침**: 아래 내용은 옛 구조다. `@gorhom/bottom-sheet`와 `BottomSheetModalProvider`는 SDK 58에서 열리지 않아 뺐다. 지금 `OptionsSheetModal`은 React Native 기본 `Modal`로 만든다. 자세한 내용은 `PROGRESS.md`의 2026-12-01 기록을 본다.
+
 **증상**: 플레이어 화면에서 "타이머" 또는 속도 칩을 눌러도 시트 버튼이 안 보이거나 탭이 먹지 않음.
 
 **원인**:
@@ -31,6 +34,9 @@
 **수정**: 위 1번에서 함께 적용 (`styles.scroll = { flex: 1 }`).
 
 ### 3. `components/mini-player.tsx` — 미니플레이어 아래로 스와이프 시 큐 전체가 사라지는 파괴적 동작
+
+> **2026-12-04 고침**: 제스처 코드를 `PanGestureHandler`에서 `usePanGesture` + `GestureDetector`로 바꿨다. 아래로 미는 동작을 무시하는 것은 그대로다.
+
 **증상**: 미니플레이어를 아래로 스와이프하면 재생 큐가 통째로 비워지고 재생이 멈춤. 사용자는 "닫기"를 의도했지만 실제로는 곡 목록이 사라짐.
 
 **원인**: `handleSwipe` 의 `case 'down': clearQueue(); break;` — 재생 가능한 큐 전체와 lastQueue까지 모두 삭제.

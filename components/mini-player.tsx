@@ -1,10 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Text, TouchableOpacity, StyleSheet, View } from 'react-native';
-import {
-  PanGestureHandler,
-  State,
-  type PanGestureHandlerStateChangeEvent,
-} from 'react-native-gesture-handler';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -88,53 +84,55 @@ export function MiniPlayer() {
     opacity: opacity.value,
   }));
 
+  // 손을 뗄 때 한 번만 방향을 판단한다. 재생 조작은 JS 쪽에서 한다.
+  const swipeGesture = usePanGesture({
+    activeOffsetX: [-ACTIVE_OFFSET, ACTIVE_OFFSET],
+    activeOffsetY: [-ACTIVE_OFFSET, ACTIVE_OFFSET],
+    runOnJS: true,
+    onDeactivate: (event) => {
+      if (event.canceled) return;
+
+      // 같은 제스처가 여러 번 fire되는 케이스 방지 (안전장치).
+      const now = Date.now();
+      if (now - lastHandledRef.current < 250) return;
+
+      const direction = detectSwipeDirection(
+        event.translationX,
+        event.translationY,
+        event.velocityX,
+        event.velocityY,
+      );
+
+      if (!direction) return;
+
+      // 스와이프 다운은 의도적으로 무시한다.
+      // 과거에는 큐 전체를 날리고(clearQueue) 재생을 멈췄지만, 의도와 달리
+      // 사용자의 큐를 파괴적으로 비워 곡 목록이 사라지는 사고가 발생했다.
+      // "닫기"가 필요하면 풀스크린 플레이어 진입 후 chevron-down으로 내려가거나
+      // queue 화면의 휴지통 버튼으로 명시적으로 비우면 된다.
+      if (direction === 'down') return;
+
+      lastHandledRef.current = now;
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+      switch (direction) {
+        case 'left':
+          playNext();
+          break;
+        case 'right':
+          playPrev();
+          break;
+        case 'up':
+          router.push('/player');
+          break;
+      }
+    },
+  });
+
   if (!currentTrack) return null;
 
-  const handleSwipe = (event: PanGestureHandlerStateChangeEvent) => {
-    if (event.nativeEvent.state !== State.END) return;
-
-    // 같은 제스처가 여러 번 fire되는 케이스 방지 (안전장치).
-    const now = Date.now();
-    if (now - lastHandledRef.current < 250) return;
-
-    const direction = detectSwipeDirection(
-      event.nativeEvent.translationX,
-      event.nativeEvent.translationY,
-      event.nativeEvent.velocityX,
-      event.nativeEvent.velocityY,
-    );
-
-    if (!direction) return;
-
-    // 스와이프 다운은 의도적으로 무시한다.
-    // 과거에는 큐 전체를 날리고(clearQueue) 재생을 멈췄지만, 의도와 달리
-    // 사용자의 큐를 파괴적으로 비워 곡 목록이 사라지는 사고가 발생했다.
-    // "닫기"가 필요하면 풀스크린 플레이어 진입 후 chevron-down으로 내려가거나
-    // queue 화면의 휴지통 버튼으로 명시적으로 비우면 된다.
-    if (direction === 'down') return;
-
-    lastHandledRef.current = now;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-
-    switch (direction) {
-      case 'left':
-        playNext();
-        break;
-      case 'right':
-        playPrev();
-        break;
-      case 'up':
-        router.push('/player');
-        break;
-    }
-  };
-
   return (
-    <PanGestureHandler
-      onHandlerStateChange={handleSwipe}
-      activeOffsetX={[-ACTIVE_OFFSET, ACTIVE_OFFSET]}
-      activeOffsetY={[-ACTIVE_OFFSET, ACTIVE_OFFSET]}
-    >
+    <GestureDetector gesture={swipeGesture}>
       <Animated.View style={animatedStyle}>
         <TouchableOpacity
           style={styles.container}
@@ -187,7 +185,7 @@ export function MiniPlayer() {
           </TouchableOpacity>
         </TouchableOpacity>
       </Animated.View>
-    </PanGestureHandler>
+    </GestureDetector>
   );
 }
 
