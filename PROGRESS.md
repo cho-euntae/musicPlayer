@@ -129,6 +129,15 @@
 - 미니 플레이어: 옛 `PanGestureHandler`를 `usePanGesture` + `GestureDetector`(gesture-handler 3)로 바꿨다. 왼쪽은 다음 곡, 오른쪽은 이전 곡, 위쪽은 재생 화면이다. 아래쪽은 무시한다
 - `INSPECTION_REPORT.md`: 옛 바텀시트 설명에 고친 날짜와 지금 구조를 적었다
 
+### 2026-12-04 (라이브러리 올리기)
+
+- `fuzzysort` 3 → 4. 점수가 0~1 로 바뀌어 검색 점수 계산을 다시 썼다. 줄 세우는 순서는 제목 > 아티스트 > 앨범 그대로다
+- Expo 패치: `expo` 58.1.1, `expo-router` 58.0.34, `expo-file-system` 58.0.16
+- `eslint` 10 은 못 올렸다. `eslint-config-expo` 58 이 쓰는 `eslint-plugin-react` 와 `eslint-plugin-import` 가 9 까지만 지원한다. 올리면 플러그인이 죽어 오류 98개가 난다
+- `async-storage` 3 은 올리지 않았다. Expo SDK 58 은 2.2.0 에 맞춰져 있다. 3 은 저장 장소가 바뀌어 플레이리스트 · 즐겨찾기 · 재생 위치를 옮겨야 한다. Expo 가 3 을 기본으로 삼는 SDK 로 올릴 때 함께 옮긴다
+- 검증: `tsc`, `expo lint`, `jest`(47개), Debug 빌드 통과. SM-S928N 에서 영문 · 숫자 · 글자 빠진 검색어 · 없는 검색어 확인. 한글 검색은 확인 전
+- APK 가 90.8MB → 94.8MB 로 늘었다. 원인은 확인 전
+
 ### 2026-12-03 (앱을 닫았다 열 때 이어 듣기)
 
 - 재생 큐: ∧∨ 화살표를 16px → 24px, 단추를 44×32로 키웠다. 빼기 단추의 터치 영역이 [아래로 옮기기]를 덮던 것을 고쳤다

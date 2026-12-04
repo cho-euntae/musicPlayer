@@ -6,7 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import fuzzysort from 'fuzzysort';
+import { go as fuzzyGo } from 'fuzzysort';
 import { useMediaLibrary } from '@/hooks/use-media-library';
 import { useDebounce } from '@/hooks/use-debounce';
 import { TrackItem } from '@/components/track-item';
@@ -46,21 +46,25 @@ function sortTracks(
   }
 }
 
-// fuzzysort: title > artist > album 우선순위로 가중치를 다르게 줘 매치 품질을
-// 끌어올린다. 검색 결과는 score 기준 정렬되어 사용자의 sort 모드와 분리됨.
+// fuzzysort 4: 점수는 0~1 이다. 1 은 완전 일치, 0 은 불일치다.
+// 제목 일치 > 아티스트 일치 > 앨범 일치 순으로 줄을 세운다.
+// 검색 결과는 점수 순이다. 사용자가 고른 정렬과는 따로 논다.
+const TITLE_RANK = 2;
+const ARTIST_RANK = 1;
+
 function fuzzyFilter(tracks: readonly Track[], rawQuery: string): Track[] {
   const query = rawQuery.trim();
   if (!query) return [...tracks];
-  const results = fuzzysort.go(query, tracks, {
+  const results = fuzzyGo(query, tracks, {
     keys: ['title', 'artist', 'album'],
-    threshold: -10000,
+    // 0 은 "조금이라도 맞으면 보여 준다"는 뜻이다. 기본값은 더 까다롭다.
+    threshold: 0,
     limit: 500,
-    // 첫 번째 키(title)에 더 높은 가중치를 주어 제목 매치를 우선.
-    scoreFn: (a) => Math.max(
-      a[0] ? a[0].score : -Infinity,
-      a[1] ? a[1].score - 100 : -Infinity,
-      a[2] ? a[2].score - 200 : -Infinity,
-    ),
+    scoreFn: ([title, artist, album]) => {
+      if (title.score > 0) return TITLE_RANK + title.score;
+      if (artist.score > 0) return ARTIST_RANK + artist.score;
+      return album.score;
+    },
   });
   return results.map((r) => r.obj);
 }
